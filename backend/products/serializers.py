@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Product, Category, StockMovement
+from .models import Product, Category, StockMovement, WishlistItem
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -87,3 +87,11 @@ class StockMovementSerializer(serializers.ModelSerializer):
             'created_by_username',
             'created_at',
         ]
+
+
+class WishlistItemSerializer(serializers.ModelSerializer):
+    product = ProductSerializer(read_only=True)
+
+    class Meta:
+        model = WishlistItem
+        fields = ['id', 'product', 'created_at']

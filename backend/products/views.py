@@ -1,18 +1,20 @@
 from decimal import Decimal, InvalidOperation
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Sum
+from django.db.models.functions import Coalesce
 from rest_framework import status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.permissions import AllowAny, IsAdminUser
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Category, Product, StockMovement
+from .models import Category, Product, StockMovement, WishlistItem
 from .serializers import (
     AdminProductSerializer,
     CategorySerializer,
     ProductSerializer,
     StockMovementSerializer,
+    WishlistItemSerializer,
 )
 
 
@@ -94,6 +96,20 @@ class ProductListView(APIView):
             if in_stock in ('true', '1'):
                 queryset = queryset.filter(stocks__gt=0)
 
+            min_price = request.query_params.get('min_price', '').strip()
+            if min_price != '':
+                try:
+                    queryset = queryset.filter(price__gte=Decimal(min_price))
+                except (InvalidOperation, ValueError):
+                    pass
+
+            max_price = request.query_params.get('max_price', '').strip()
+            if max_price != '':
+                try:
+                    queryset = queryset.filter(price__lte=Decimal(max_price))
+                except (InvalidOperation, ValueError):
+                    pass
+
             sort = request.query_params.get('sort', '').strip()
             if sort == 'price_asc':
                 queryset = queryset.order_by('price', '-created_at')
@@ -101,6 +117,10 @@ class ProductListView(APIView):
                 queryset = queryset.order_by('-price', '-created_at')
             elif sort == 'newest':
                 queryset = queryset.order_by('-created_at')
+            elif sort == 'popular':
+                queryset = queryset.annotate(
+                    units_sold=Coalesce(Sum('order_items__quantity'), 0)
+                ).order_by('-units_sold', '-is_featured', '-created_at')
             elif sort == 'featured':
                 queryset = queryset.order_by('-is_featured', '-created_at')
             else:
@@ -134,6 +154,34 @@ class CategoryListView(APIView):
         categories = Category.objects.annotate(product_count=Count('products')).order_by('name')
         serializer = CategorySerializer(categories, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class WishlistView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        items = WishlistItem.objects.filter(user=request.user).select_related('product__category')
+        serializer = WishlistItemSerializer(items, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class WishlistToggleView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        product_id = request.data.get('product_id')
+        try:
+            product = Product.objects.get(pk=product_id)
+        except Product.DoesNotExist:
+            return Response({'error': 'Product not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        existing = WishlistItem.objects.filter(user=request.user, product=product).first()
+        if existing:
+            existing.delete()
+            return Response({'wishlisted': False, 'product_id': product.id}, status=status.HTTP_200_OK)
+
+        WishlistItem.objects.create(user=request.user, product=product)
+        return Response({'wishlisted': True, 'product_id': product.id}, status=status.HTTP_201_CREATED)
 
 
 class ProductCreateView(APIView):

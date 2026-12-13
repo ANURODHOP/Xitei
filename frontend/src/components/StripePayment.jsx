@@ -118,9 +118,9 @@ const PaymentForm = ({ onPaymentSuccess, onCloseCart, shipping }) => {
       <button
         disabled={!stripe || processing}
         type="submit"
-        className="w-full py-3 rounded-md text-sm font-semibold bg-gray-900 text-white hover:bg-black disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed transition-colors cursor-pointer"
+        className="w-full py-3 rounded text-sm font-bold bg-orange-500 hover:bg-orange-600 text-white disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs"
       >
-        {processing ? 'Processing Payment...' : 'Complete Payment'}
+        {processing ? 'Processing Payment...' : 'Pay & Place Order'}
       </button>
     </form>
   );

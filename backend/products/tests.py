@@ -73,3 +73,25 @@ class ProductAndInventoryAPITest(TestCase):
         self.assertEqual(self.product.stocks, 3)
 
         self.assertEqual(StockMovement.objects.filter(product=self.product).count(), 2)
+
+    def test_price_filter_and_wishlist_toggle(self):
+        res_range = self.client.get('/api/products/?min_price=20&max_price=30')
+        self.assertEqual(res_range.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res_range.data), 1)
+
+        res_empty = self.client.get('/api/products/?min_price=100')
+        self.assertEqual(res_empty.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res_empty.data), 0)
+
+        self.client.force_authenticate(user=self.customer)
+        tog1 = self.client.post('/api/products/wishlist/toggle/', {'product_id': self.product.pk}, format='json')
+        self.assertEqual(tog1.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(tog1.data['wishlisted'])
+
+        wl = self.client.get('/api/products/wishlist/')
+        self.assertEqual(wl.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(wl.data), 1)
+
+        tog2 = self.client.post('/api/products/wishlist/toggle/', {'product_id': self.product.pk}, format='json')
+        self.assertEqual(tog2.status_code, status.HTTP_200_OK)
+        self.assertFalse(tog2.data['wishlisted'])

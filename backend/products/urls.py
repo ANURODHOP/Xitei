@@ -9,11 +9,15 @@ from .views import (
     ProductDetailView,
     ProductListView,
     ProductUpdateView,
+    WishlistToggleView,
+    WishlistView,
 )
 
 urlpatterns = [
     path('', ProductListView.as_view(), name='product-list'),
     path('categories/', CategoryListView.as_view(), name='category-list'),
+    path('wishlist/', WishlistView.as_view(), name='wishlist-list'),
+    path('wishlist/toggle/', WishlistToggleView.as_view(), name='wishlist-toggle'),
     path('create/', ProductCreateView.as_view(), name='product-create'),
     path('admin/inventory/', AdminInventoryView.as_view(), name='admin-inventory'),
     path('admin/movements/', AdminStockMovementListView.as_view(), name='admin-stock-movements'),

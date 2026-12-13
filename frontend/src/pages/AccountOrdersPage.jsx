@@ -5,10 +5,12 @@ import { toast } from 'react-toastify';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { useAuth } from '../context/AuthContext';
-import { API_URL, formatPrice, getAuthHeaders, getImageUrl } from '../utils/api';
+import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
+import { API_URL, formatPrice, getAuthHeaders, getImageUrl, getStockMeta } from '../utils/api';
 
 const STATUS_BADGE = {
-  pending: 'bg-gray-100 text-gray-800 border-gray-200',
+  pending: 'bg-slate-100 text-slate-800 border-slate-200',
   processing: 'bg-blue-50 text-blue-700 border-blue-200',
   shipped: 'bg-amber-50 text-amber-800 border-amber-200',
   delivered: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -17,6 +19,9 @@ const STATUS_BADGE = {
 
 const AccountOrdersPage = ({ defaultTab = 'orders' }) => {
   const { user, refreshUser, isAdmin } = useAuth();
+  const { addToCart } = useCart();
+  const { wishlistItems, toggleWishlist, refreshWishlist } = useWishlist();
+
   const [activeTab, setActiveTab] = useState(defaultTab);
   const [orders, setOrders] = useState([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
@@ -59,7 +64,8 @@ const AccountOrdersPage = ({ defaultTab = 'orders' }) => {
 
   useEffect(() => {
     fetchOrders();
-  }, [fetchOrders]);
+    refreshWishlist();
+  }, [fetchOrders, refreshWishlist]);
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -97,213 +103,326 @@ const AccountOrdersPage = ({ defaultTab = 'orders' }) => {
     }
   };
 
+  const handleMoveToCart = async (product) => {
+    const res = await addToCart(product.id, 1);
+    if (!res.success) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`${product.name} added to cart`);
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50 text-gray-900">
+    <div className="min-h-screen flex flex-col bg-slate-100 text-slate-900">
       <Navbar />
 
-      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-8 flex-grow">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">My Account &amp; Orders</h1>
-            <p className="text-sm text-gray-500 mt-0.5">
-              Signed in as <span className="font-medium text-gray-800">{user?.username}</span>
+      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 flex-grow">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Account Sidebar */}
+          <aside className="lg:col-span-3 bg-white border border-slate-200 rounded-md overflow-hidden shadow-xs">
+            <div className="p-4 bg-blue-800 text-white">
+              <p className="text-xs text-blue-200 uppercase font-semibold">Customer Account</p>
+              <p className="text-base font-extrabold truncate mt-0.5">{user?.username}</p>
               {isAdmin && (
-                <span className="ml-2 px-2 py-0.5 text-[11px] font-semibold bg-gray-900 text-white rounded">
-                  Admin
+                <span className="inline-block mt-1.5 px-2 py-0.5 text-[10px] font-bold bg-orange-500 text-white rounded">
+                  Admin Staff
                 </span>
               )}
-            </p>
-          </div>
-          <div className="flex gap-2">
-            {isAdmin && (
-              <Link
-                to="/admin"
-                className="px-4 py-2 text-sm font-semibold bg-gray-900 text-white rounded-md hover:bg-black"
-              >
-                Open Admin Dashboard
-              </Link>
-            )}
-            <Link
-              to="/home"
-              className="px-4 py-2 text-sm font-medium border border-gray-300 bg-white text-gray-800 rounded-md hover:bg-gray-50"
-            >
-              Browse Shop
-            </Link>
-          </div>
-        </div>
-
-        {/* Tabs */}
-        <div className="border-b border-gray-200 mb-6 flex gap-6 text-sm font-medium">
-          <button
-            type="button"
-            onClick={() => setActiveTab('orders')}
-            className={`pb-3 border-b-2 transition-colors cursor-pointer ${
-              activeTab === 'orders'
-                ? 'border-gray-900 text-gray-900 font-semibold'
-                : 'border-transparent text-gray-500 hover:text-gray-800'
-            }`}
-          >
-            Order History ({orders.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('profile')}
-            className={`pb-3 border-b-2 transition-colors cursor-pointer ${
-              activeTab === 'profile'
-                ? 'border-gray-900 text-gray-900 font-semibold'
-                : 'border-transparent text-gray-500 hover:text-gray-800'
-            }`}
-          >
-            Account Details
-          </button>
-        </div>
-
-        {activeTab === 'orders' ? (
-          loadingOrders ? (
-            <div className="bg-white border border-gray-200 rounded-lg p-8 text-center text-sm text-gray-500">
-              Loading your orders...
             </div>
-          ) : orders.length === 0 ? (
-            <div className="bg-white border border-gray-200 rounded-lg p-12 text-center">
-              <h2 className="text-lg font-semibold text-gray-900">No orders yet</h2>
-              <p className="text-sm text-gray-500 mt-1">Once you complete a purchase, your orders will appear here.</p>
-              <Link
-                to="/home"
-                className="inline-block mt-5 px-5 py-2.5 bg-gray-900 text-white text-sm font-semibold rounded-md hover:bg-black"
+
+            <nav className="p-2 space-y-1 text-sm font-semibold">
+              <button
+                type="button"
+                onClick={() => setActiveTab('orders')}
+                className={`w-full text-left px-3 py-2.5 rounded transition-colors cursor-pointer ${
+                  activeTab === 'orders'
+                    ? 'bg-blue-50 text-blue-800'
+                    : 'text-slate-700 hover:bg-slate-50'
+                }`}
               >
-                Start Shopping
-              </Link>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {orders.map((order) => {
-                const canCancel = order.status === 'pending' || order.status === 'processing';
-                const badgeClass = STATUS_BADGE[order.status] || STATUS_BADGE.pending;
-                return (
-                  <div key={order.id} className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-                    <div className="px-6 py-4 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-4 text-sm">
-                      <div className="flex flex-wrap items-center gap-6">
-                        <div>
-                          <p className="text-xs text-gray-500 uppercase">Order #</p>
-                          <p className="font-mono font-semibold text-gray-900">{order.order_number}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-gray-500 uppercase">Placed</p>
-                          <p className="text-gray-800">{new Date(order.created_at).toLocaleDateString()}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-gray-500 uppercase">Total</p>
-                          <p className="font-bold text-gray-900">{formatPrice(order.total_amount)}</p>
-                        </div>
-                      </div>
+                Order History ({orders.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('wishlist')}
+                className={`w-full text-left px-3 py-2.5 rounded transition-colors cursor-pointer ${
+                  activeTab === 'wishlist'
+                    ? 'bg-blue-50 text-blue-800'
+                    : 'text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                Saved Wishlist ({wishlistItems.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('profile')}
+                className={`w-full text-left px-3 py-2.5 rounded transition-colors cursor-pointer ${
+                  activeTab === 'profile'
+                    ? 'bg-blue-50 text-blue-800'
+                    : 'text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                Account Details
+              </button>
+              {isAdmin && (
+                <Link
+                  to="/admin"
+                  className="block px-3 py-2.5 rounded text-orange-700 bg-orange-50 hover:bg-orange-100 mt-2"
+                >
+                  Open Admin Dashboard &rarr;
+                </Link>
+              )}
+            </nav>
+          </aside>
 
-                      <div className="flex items-center gap-3">
-                        <span className={`px-2.5 py-1 rounded text-xs font-semibold border capitalize ${badgeClass}`}>
-                          {order.status}
-                        </span>
-                        {canCancel && (
-                          <button
-                            type="button"
-                            disabled={cancellingId === order.id}
-                            onClick={() => handleCancelOrder(order)}
-                            className="px-3 py-1.5 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50 disabled:opacity-50 cursor-pointer"
-                          >
-                            {cancellingId === order.id ? 'Cancelling...' : 'Cancel Order'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
+          {/* Right Main Content */}
+          <div className="lg:col-span-9 min-w-0">
+            {activeTab === 'orders' && (
+              <div className="space-y-4">
+                <div className="bg-white border border-slate-200 rounded-md p-5 shadow-xs flex items-center justify-between">
+                  <div>
+                    <h1 className="text-xl font-extrabold text-slate-900">My Orders</h1>
+                    <p className="text-xs text-slate-500 mt-0.5">Track fulfillment status or cancel eligible orders</p>
+                  </div>
+                  <Link
+                    to="/home"
+                    className="px-4 py-2 bg-amber-400 hover:bg-amber-500 text-slate-900 text-xs font-bold rounded"
+                  >
+                    Shop More
+                  </Link>
+                </div>
 
-                    <div className="p-6 divide-y divide-gray-100">
-                      {(order.items || []).map((item) => {
-                        const imgSrc = getImageUrl(item.product_image);
-                        return (
-                          <div key={item.id} className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-4">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-12 h-12 bg-white border border-gray-200 rounded shrink-0 flex items-center justify-center overflow-hidden">
-                                {imgSrc ? (
-                                  <img src={imgSrc} alt={item.product_name} className="w-full h-full object-contain p-1" />
-                                ) : (
-                                  <span className="text-[10px] text-gray-400">Item</span>
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                {item.product ? (
-                                  <Link to={`/products/${item.product}`} className="text-sm font-medium text-gray-900 hover:underline truncate block">
-                                    {item.product_name}
-                                  </Link>
-                                ) : (
-                                  <p className="text-sm font-medium text-gray-900 truncate">{item.product_name}</p>
-                                )}
-                                <p className="text-xs text-gray-500">
-                                  Qty: {item.quantity} &times; {formatPrice(item.unit_price)}
-                                </p>
-                              </div>
+                {loadingOrders ? (
+                  <div className="bg-white border border-slate-200 rounded-md p-8 text-center text-sm text-slate-500">
+                    Loading your orders...
+                  </div>
+                ) : orders.length === 0 ? (
+                  <div className="bg-white border border-slate-200 rounded-md p-12 text-center shadow-xs">
+                    <h2 className="text-lg font-bold text-slate-900">No orders yet</h2>
+                    <p className="text-sm text-slate-500 mt-1">Once you complete a purchase, your orders will appear here.</p>
+                    <Link
+                      to="/home"
+                      className="inline-block mt-5 px-5 py-2.5 bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold rounded"
+                    >
+                      Start Shopping
+                    </Link>
+                  </div>
+                ) : (
+                  orders.map((order) => {
+                    const canCancel = order.status === 'pending' || order.status === 'processing';
+                    const badgeClass = STATUS_BADGE[order.status] || STATUS_BADGE.pending;
+                    return (
+                      <div key={order.id} className="bg-white border border-slate-200 rounded-md overflow-hidden shadow-xs">
+                        <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4 text-sm">
+                          <div className="flex flex-wrap items-center gap-6">
+                            <div>
+                              <p className="text-[11px] text-slate-500 uppercase font-semibold">Order #</p>
+                              <p className="font-mono font-bold text-slate-900">{order.order_number}</p>
                             </div>
-                            <span className="text-sm font-semibold text-gray-900 shrink-0">
-                              {formatPrice(item.subtotal)}
-                            </span>
+                            <div>
+                              <p className="text-[11px] text-slate-500 uppercase font-semibold">Placed</p>
+                              <p className="text-slate-800">{new Date(order.created_at).toLocaleDateString()}</p>
+                            </div>
+                            <div>
+                              <p className="text-[11px] text-slate-500 uppercase font-semibold">Total</p>
+                              <p className="font-extrabold text-slate-900">{formatPrice(order.total_amount)}</p>
+                            </div>
                           </div>
-                        );
-                      })}
+
+                          <div className="flex items-center gap-3">
+                            <span className={`px-2.5 py-1 rounded text-xs font-bold border capitalize ${badgeClass}`}>
+                              {order.status}
+                            </span>
+                            {canCancel && (
+                              <button
+                                type="button"
+                                disabled={cancellingId === order.id}
+                                onClick={() => handleCancelOrder(order)}
+                                className="px-3 py-1.5 text-xs font-bold text-red-700 bg-white border border-red-200 rounded hover:bg-red-50 disabled:opacity-50 cursor-pointer"
+                              >
+                                {cancellingId === order.id ? 'Cancelling...' : 'Cancel Order'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="p-6 divide-y divide-slate-100">
+                          {(order.items || []).map((item) => {
+                            const imgSrc = getImageUrl(item.product_image);
+                            return (
+                              <div key={item.id} className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-4">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <div className="w-12 h-12 bg-white border border-slate-200 rounded shrink-0 flex items-center justify-center overflow-hidden">
+                                    {imgSrc ? (
+                                      <img src={imgSrc} alt={item.product_name} className="w-full h-full object-contain p-1" />
+                                    ) : (
+                                      <span className="text-[10px] text-slate-400">Item</span>
+                                    )}
+                                  </div>
+                                  <div className="min-w-0">
+                                    {item.product ? (
+                                      <Link
+                                        to={`/products/${item.product}`}
+                                        className="text-sm font-semibold text-slate-900 hover:text-blue-700 truncate block"
+                                      >
+                                        {item.product_name}
+                                      </Link>
+                                    ) : (
+                                      <p className="text-sm font-semibold text-slate-900 truncate">{item.product_name}</p>
+                                    )}
+                                    <p className="text-xs text-slate-500">
+                                      Qty: {item.quantity} &times; {formatPrice(item.unit_price)}
+                                    </p>
+                                  </div>
+                                </div>
+                                <span className="text-sm font-bold text-slate-900 shrink-0">
+                                  {formatPrice(item.subtotal)}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {activeTab === 'wishlist' && (
+              <div className="bg-white border border-slate-200 rounded-md p-6 shadow-xs">
+                <div className="pb-4 mb-5 border-b border-slate-200 flex items-center justify-between">
+                  <div>
+                    <h1 className="text-xl font-extrabold text-slate-900">Saved Wishlist</h1>
+                    <p className="text-xs text-slate-500 mt-0.5">Products saved for later purchase</p>
+                  </div>
+                  <Link to="/home" className="text-xs font-bold text-blue-700 hover:underline">
+                    Browse Catalog &rarr;
+                  </Link>
+                </div>
+
+                {wishlistItems.length === 0 ? (
+                  <div className="py-12 text-center">
+                    <p className="text-base font-bold text-slate-900">Your wishlist is empty</p>
+                    <p className="text-sm text-slate-500 mt-1">Tap the heart icon on any product to save it here.</p>
+                    <Link
+                      to="/home"
+                      className="inline-block mt-4 px-5 py-2.5 bg-amber-400 hover:bg-amber-500 text-slate-900 text-sm font-bold rounded"
+                    >
+                      Explore Products
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {wishlistItems.map((entry) => {
+                      const prod = entry.product;
+                      const imgSrc = getImageUrl(prod.image);
+                      const stockMeta = getStockMeta(prod);
+                      const outOfStock = stockMeta.available <= 0;
+                      return (
+                        <div key={entry.id} className="border border-slate-200 rounded-md p-4 flex flex-col">
+                          <Link
+                            to={`/products/${prod.id}`}
+                            className="aspect-[4/3] bg-white border border-slate-100 rounded mb-3 flex items-center justify-center overflow-hidden"
+                          >
+                            {imgSrc ? (
+                              <img src={imgSrc} alt={prod.name} className="w-full h-full object-contain p-2" />
+                            ) : (
+                              <span className="text-xs text-slate-400">No img</span>
+                            )}
+                          </Link>
+                          <p className="text-[11px] font-bold uppercase text-blue-700">{prod.category?.name}</p>
+                          <Link
+                            to={`/products/${prod.id}`}
+                            className="text-sm font-bold text-slate-900 hover:text-blue-700 line-clamp-2 mt-0.5"
+                          >
+                            {prod.name}
+                          </Link>
+                          <div className="mt-2 flex items-center justify-between">
+                            <span className="text-base font-extrabold text-slate-900">{formatPrice(prod.price)}</span>
+                            <span className={`text-xs font-semibold ${stockMeta.textClass}`}>{stockMeta.label}</span>
+                          </div>
+                          <div className="mt-4 grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              disabled={outOfStock}
+                              onClick={() => handleMoveToCart(prod)}
+                              className="py-2 bg-amber-400 hover:bg-amber-500 text-slate-900 text-xs font-bold rounded disabled:bg-slate-200 disabled:text-slate-400 cursor-pointer"
+                            >
+                              {outOfStock ? 'Out of Stock' : 'Add to Cart'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleWishlist(prod.id)}
+                              className="py-2 border border-slate-300 text-slate-600 hover:text-red-600 text-xs font-semibold rounded cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'profile' && (
+              <div className="bg-white border border-slate-200 rounded-md p-6 shadow-xs max-w-xl">
+                <h1 className="text-xl font-extrabold text-slate-900 pb-3 mb-5 border-b border-slate-200">
+                  Account Profile
+                </h1>
+                <form onSubmit={handleSaveProfile} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Username</label>
+                    <input
+                      type="text"
+                      disabled
+                      value={user?.username || ''}
+                      className="w-full px-3 py-2 text-sm bg-slate-100 border border-slate-200 rounded text-slate-500"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">First Name</label>
+                      <input
+                        type="text"
+                        value={profileForm.first_name}
+                        onChange={(e) => setProfileForm({ ...profileForm, first_name: e.target.value })}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-700"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Last Name</label>
+                      <input
+                        type="text"
+                        value={profileForm.last_name}
+                        onChange={(e) => setProfileForm({ ...profileForm, last_name: e.target.value })}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-700"
+                      />
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )
-        ) : (
-          <div className="bg-white border border-gray-200 rounded-lg p-6 max-w-xl">
-            <h2 className="text-base font-bold text-gray-900 mb-4">Profile Information</h2>
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Username</label>
-                <input
-                  type="text"
-                  disabled
-                  value={user?.username || ''}
-                  className="w-full px-3 py-2 text-sm bg-gray-100 border border-gray-200 rounded-md text-gray-500"
-                />
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+                    <input
+                      type="email"
+                      value={profileForm.email}
+                      onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-700"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={savingProfile}
+                    className="px-5 py-2.5 bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold rounded disabled:opacity-50 cursor-pointer"
+                  >
+                    {savingProfile ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </form>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">First Name</label>
-                  <input
-                    type="text"
-                    value={profileForm.first_name}
-                    onChange={(e) => setProfileForm({ ...profileForm, first_name: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-gray-900"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Last Name</label>
-                  <input
-                    type="text"
-                    value={profileForm.last_name}
-                    onChange={(e) => setProfileForm({ ...profileForm, last_name: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-gray-900"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Email Address</label>
-                <input
-                  type="email"
-                  value={profileForm.email}
-                  onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-gray-900"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={savingProfile}
-                className="px-5 py-2.5 bg-gray-900 text-white text-sm font-semibold rounded-md hover:bg-black disabled:opacity-50 cursor-pointer"
-              >
-                {savingProfile ? 'Saving...' : 'Save Changes'}
-              </button>
-            </form>
+            )}
           </div>
-        )}
+        </div>
       </main>
 
       <Footer />

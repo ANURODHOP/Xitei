@@ -76,3 +76,16 @@ class StockMovement(models.Model):
     def __str__(self):
         sign = '+' if self.change >= 0 else ''
         return f'{self.product.name} ({sign}{self.change}) -> {self.new_stock}'
+
+
+class WishlistItem(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='wishlist_items')
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='wishlisted_by')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'product')
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.user.username} -> {self.product.name}'
