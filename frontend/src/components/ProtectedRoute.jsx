@@ -1,33 +1,36 @@
-import React, { useEffect, useState } from 'react';
-import axios from 'axios';
+import React from 'react';
+import { Navigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
-const ProtectedRoute = ({ authenticatedComponent: AuthComponent, unauthenticatedComponent: UnauthComponent }) => {
-  const [isValid, setIsValid] = useState(null); // null = loading, true = valid, false = invalid
-  const token = localStorage.getItem('token') || localStorage.getItem('access_token');
+const ProtectedRoute = ({
+  authenticatedComponent: AuthComponent,
+  unauthenticatedComponent: UnauthComponent,
+  requireAdmin = false,
+  children,
+}) => {
+  const { isAuthenticated, isAdmin, authLoading } = useAuth();
 
-  useEffect(() => {
-    if (!token) {
-      setIsValid(false); // No token, treat as invalid
-      return;
-    }
-
-    // Validate token with backend using Axios
-    axios.get(`${import.meta.env.VITE_API_URL}/api/auth/validate-token/`, {
-      headers: { 'Authorization': `Bearer ${token}` }
-    })
-      .then(() => setIsValid(true)) // Valid token
-      .catch(() => {
-        localStorage.removeItem('token');
-        setIsValid(false); // Invalid token
-      });
-  }, [token]);
-
-  if (isValid === null) {
-    return <div>Loading...</div>; // Optional loading state
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50 text-sm text-gray-500">
+        Loading...
+      </div>
+    );
   }
 
-  // Conditionally render based on validation
-  return isValid ? <AuthComponent /> : <UnauthComponent />;
+  if (AuthComponent && UnauthComponent) {
+    return isAuthenticated ? <AuthComponent /> : <UnauthComponent />;
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (requireAdmin && !isAdmin) {
+    return <Navigate to="/home" replace />;
+  }
+
+  return children || null;
 };
 
 export default ProtectedRoute;

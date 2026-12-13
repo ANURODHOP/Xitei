@@ -1,87 +1,92 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import axios from 'axios';
+import { API_URL, getAvailableStock } from '../utils/api';
+import { useAuth } from './AuthContext';
 
 const CartContext = createContext();
 
 export const CartProvider = ({ children }) => {
-  const [cart, setCart] = useState({ items: [], total: 0 });
+  const { isAuthenticated } = useAuth();
+  const [cart, setCart] = useState({ items: [], total: 0, has_stock_issues: false });
   const [loading, setLoading] = useState(true);
 
-  // Fetch cart on mount
-  useEffect(() => {
-    const fetchCart = async () => {
-      try {
-        const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/cart/`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('access_token')}` },
-          withCredentials: true,
-        });
-        setCart(res.data);
-      } catch {
-        setCart({ items: [], total: 0 });
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchCart();
+  const refreshCart = useCallback(async () => {
+    const token = localStorage.getItem('access_token') || localStorage.getItem('token');
+    if (!token) {
+      setCart({ items: [], total: 0, has_stock_issues: false });
+      setLoading(false);
+      return { items: [], total: 0, has_stock_issues: false };
+    }
+    try {
+      const res = await axios.get(`${API_URL}/api/cart/`, {
+        headers: { Authorization: `Bearer ${token}` },
+        withCredentials: true,
+      });
+      setCart(res.data);
+      return res.data;
+    } catch {
+      setCart({ items: [], total: 0, has_stock_issues: false });
+      return { items: [], total: 0, has_stock_issues: false };
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
+  useEffect(() => {
+    refreshCart();
+  }, [isAuthenticated, refreshCart]);
+
   const addToCart = async (productId, quantity = 1) => {
-    const token = localStorage.getItem('access_token');
+    const token = localStorage.getItem('access_token') || localStorage.getItem('token');
+    if (!token) {
+      return { success: false, unauthenticated: true, error: 'Please sign in to add items to your cart.' };
+    }
     try {
       await axios.post(
-        `${import.meta.env.VITE_API_URL}/api/cart/add/`,
+        `${API_URL}/api/cart/add/`,
         { product_id: productId, quantity },
         {
           headers: { Authorization: `Bearer ${token}` },
           withCredentials: true,
         }
       );
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/cart/`, {
-        headers: { Authorization: `Bearer ${token}` },
-        withCredentials: true,
-      });
-      console.log(res.data);
-      setCart(res.data);
+      await refreshCart();
       return { success: true };
     } catch (err) {
-      return { success: false, error: err.response?.data?.error || "Failed to add to cart" };
+      return { success: false, error: err.response?.data?.error || 'Failed to add to cart' };
     }
   };
 
   const updateQuantity = async (itemId, quantity) => {
+    const token = localStorage.getItem('access_token') || localStorage.getItem('token');
     try {
       await axios.patch(
-        `${import.meta.env.VITE_API_URL}/api/cart/items/${itemId}/update/`,
+        `${API_URL}/api/cart/items/${itemId}/update/`,
         { quantity },
         {
-          headers: { Authorization: `Bearer ${localStorage.getItem('access_token')}` },
+          headers: { Authorization: `Bearer ${token}` },
           withCredentials: true,
         }
       );
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/cart/`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('access_token')}` },
-        withCredentials: true,
-      });
-      setCart(res.data);
+      await refreshCart();
       return { success: true };
     } catch (err) {
-      return { success: false, error: err.response?.data?.error || "Failed to update quantity" };
+      await refreshCart();
+      return { success: false, error: err.response?.data?.error || 'Failed to update quantity' };
     }
   };
 
   const removeItem = async (itemId) => {
+    const token = localStorage.getItem('access_token') || localStorage.getItem('token');
     try {
-      await axios.delete(`${import.meta.env.VITE_API_URL}/api/cart/items/${itemId}/remove/`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('access_token')}` },
+      await axios.delete(`${API_URL}/api/cart/items/${itemId}/remove/`, {
+        headers: { Authorization: `Bearer ${token}` },
         withCredentials: true,
       });
-      const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/cart/`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('access_token')}` },
-        withCredentials: true,
-      });
-      setCart(res.data);
+      await refreshCart();
+      return { success: true };
     } catch (err) {
-      // Handle error
+      return { success: false, error: err.response?.data?.error || 'Failed to remove item' };
     }
   };
 
@@ -102,12 +107,20 @@ export const CartProvider = ({ children }) => {
       .toFixed(2);
   };
 
+  const hasStockIssues = () => {
+    return (cart.items ?? []).some((item) => {
+      const available = getAvailableStock(item.product);
+      return available <= 0 || item.quantity > available;
+    });
+  };
+
   return (
     <CartContext.Provider
       value={{
         cart,
         setCart,
         loading,
+        refreshCart,
         addToCart,
         updateQuantity,
         removeItem,
@@ -115,6 +128,7 @@ export const CartProvider = ({ children }) => {
         getCartItemByProductId,
         getTotalItems,
         getTotalPrice,
+        hasStockIssues,
       }}
     >
       {children}
@@ -122,4 +136,5 @@ export const CartProvider = ({ children }) => {
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useCart = () => useContext(CartContext);

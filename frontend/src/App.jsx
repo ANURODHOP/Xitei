@@ -1,36 +1,94 @@
 import React from 'react';
-import Landing from './components/Landing';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import RegisterForm from './components/Register';
-import LoginForm from './components/Login';
-import OTPForm from './components/otpForm';
-import Products from './components/Products';
-import OAuthSuccess from './components/OAuthSuccess';
-import ProtectedRoute from './components/ProtectedRoute';
-import { CartProvider } from './context/CartContext';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
+import { AuthProvider } from './context/AuthContext';
+import { CartProvider } from './context/CartContext';
+
+import Landing from './components/Landing';
+import RegisterForm from './components/Register';
+import LoginForm from './components/Login';
+import OTPForm from './components/OTPForm';
+import Products from './components/Products';
+import OAuthSuccess from './components/OAuthSuccess';
+import ProtectedRoute from './components/ProtectedRoute';
+
+import ProductDetail from './pages/ProductDetail';
+import CartPage from './pages/CartPage';
+import CheckoutPage from './pages/CheckoutPage';
+import AccountOrdersPage from './pages/AccountOrdersPage';
+import AdminDashboard from './pages/AdminDashboard';
+
 const App = () => {
   return (
-    <CartProvider>
-      <ToastContainer />
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={
-            <ProtectedRoute
-              authenticatedComponent={Products}
-              unauthenticatedComponent={Landing}
+    <AuthProvider>
+      <CartProvider>
+        <ToastContainer position="top-right" autoClose={3000} hideProgressBar={false} newestOnTop />
+        <BrowserRouter>
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute
+                  authenticatedComponent={Products}
+                  unauthenticatedComponent={Landing}
+                />
+              }
             />
-          } />
-          <Route path="/register" element={<RegisterForm />} />
-          <Route path="/login" element={<LoginForm />} />
-          <Route path="/otp" element={<OTPForm />} />
-          <Route path="/home" element={<Products />} />
-          <Route path="/oauth-success" element={<OAuthSuccess />} />
-        </Routes>
-      </BrowserRouter>
-    </CartProvider>
+            <Route path="/register" element={<RegisterForm />} />
+            <Route path="/login" element={<LoginForm />} />
+            <Route path="/otp" element={<OTPForm />} />
+            <Route path="/oauth-success" element={<OAuthSuccess />} />
+
+            <Route path="/home" element={<Products />} />
+            <Route path="/products" element={<Products />} />
+            <Route path="/products/:id" element={<ProductDetail />} />
+
+            <Route
+              path="/cart"
+              element={
+                <ProtectedRoute>
+                  <CartPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/checkout"
+              element={
+                <ProtectedRoute>
+                  <CheckoutPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/orders"
+              element={
+                <ProtectedRoute>
+                  <AccountOrdersPage defaultTab="orders" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/account"
+              element={
+                <ProtectedRoute>
+                  <AccountOrdersPage defaultTab="profile" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute requireAdmin>
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </BrowserRouter>
+      </CartProvider>
+    </AuthProvider>
   );
 };
 

@@ -1,34 +1,24 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 const LogoutButton = () => {
   const navigate = useNavigate();
+  const { logout } = useAuth();
 
   const handleLogout = () => {
-    if (window.confirm('Are you sure you want to log out?')) {  // Professional confirmation
-      // Check and remove tokens
-      if (localStorage.getItem('access_token')) localStorage.removeItem('access_token');
-      if (localStorage.getItem('refresh_token')) localStorage.removeItem('refresh_token');
-      if (localStorage.getItem('token')) localStorage.removeItem('token');
-
-      // Animate fade-out then redirect
-      const button = document.querySelector('#logout-button');
-      if (button) {
-        button.classList.add('animate-fadeOut');
-        setTimeout(() => navigate('/login'), 300);  // Redirect after animation
-      } else {
-        navigate('/login');
-      }
-    }
+    logout();
+    navigate('/login');
   };
 
   return (
     <button
       id="logout-button"
+      type="button"
       onClick={handleLogout}
-      className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg font-semibold transition duration-300 transform hover:scale-105 shadow-lg cursor-pointer"
+      className="px-3.5 py-2 text-sm font-medium text-gray-700 hover:text-red-700 hover:bg-red-50 border border-gray-200 rounded-md transition-colors cursor-pointer"
     >
-      Logout
+      Sign out
     </button>
   );
 };

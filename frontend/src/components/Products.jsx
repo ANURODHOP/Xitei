@@ -1,217 +1,237 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import LogOutButton from '../Utilites/LogOutButton';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faShoppingCart, faPlus, faMinus } from '@fortawesome/free-solid-svg-icons';
-import { useCart } from '../context/CartContext';
-import { toast } from 'react-toastify';
+import Navbar from './Navbar';
+import Footer from './Footer';
+import ProductCard from './ProductCard';
 import CartSidebar from '../Utilites/CartSidebar';
+import { API_URL, getAvailableStock } from '../utils/api';
 
 const Products = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [products, setProducts] = useState([]);
-  const [filteredProducts, setFilteredProducts] = useState([]);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const { addToCart, updateQuantity, removeItem, getTotalItems, getItemQuantity, getCartItemByProductId } = useCart();
+
+  const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '');
+  const [selectedCategory, setSelectedCategory] = useState(searchParams.get('category') || 'All');
+  const [sortBy, setSortBy] = useState(searchParams.get('sort') || 'featured');
+  const [inStockOnly, setInStockOnly] = useState(false);
 
   useEffect(() => {
-    const fetchProducts = async () => {
+    const paramSearch = searchParams.get('search') || '';
+    const paramCat = searchParams.get('category') || 'All';
+    const paramSort = searchParams.get('sort') || 'featured';
+    setSearchTerm(paramSearch);
+    setSelectedCategory(paramCat);
+    setSortBy(paramSort);
+  }, [searchParams]);
+
+  useEffect(() => {
+    let active = true;
+    const fetchCatalog = async () => {
+      setLoading(true);
+      setError(null);
       try {
-        const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/products/`);
-        setProducts(response.data);
-        setFilteredProducts(response.data);
-        setLoading(false);
-      } catch (error) {
-        console.error('Error fetching products:', error);
-        setLoading(false);
+        const [prodRes, catRes] = await Promise.all([
+          axios.get(`${API_URL}/api/products/`),
+          axios.get(`${API_URL}/api/products/categories/`),
+        ]);
+        if (!active) return;
+        setProducts(Array.isArray(prodRes.data) ? prodRes.data : []);
+        setCategories(Array.isArray(catRes.data) ? catRes.data : []);
+      } catch (err) {
+        if (!active) return;
+        setError('Unable to load products right now. Please try again.');
+        console.error('Error fetching products:', err);
+      } finally {
+        if (active) setLoading(false);
       }
     };
-    fetchProducts();
+    fetchCatalog();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  useEffect(() => {
-    const lowercasedTerm = searchTerm.toLowerCase();
-    const filtered = products.filter(product =>
-      product.name.toLowerCase().includes(lowercasedTerm) ||
-      (product.category && product.category.name.toLowerCase().includes(lowercasedTerm))
-    );
-    setFilteredProducts(filtered);
-  }, [searchTerm, products]);
+  const filteredProducts = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    let list = products.filter((p) => {
+      const matchesQuery =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        (p.description && p.description.toLowerCase().includes(q)) ||
+        (p.sku && p.sku.toLowerCase().includes(q)) ||
+        (p.category?.name && p.category.name.toLowerCase().includes(q));
 
-  const handleAddToCart = async (product) => {
-    if (product.stocks <= 0) return;
-    const res = await addToCart(product.id);
-    if (!res.success) {
-      toast.error(res.error, { position: "top-right", autoClose: 3000 });
+      const matchesCategory =
+        selectedCategory === 'All' ||
+        (p.category?.name && p.category.name.toLowerCase() === selectedCategory.toLowerCase());
+
+      const matchesStock = !inStockOnly || getAvailableStock(p) > 0;
+
+      return matchesQuery && matchesCategory && matchesStock;
+    });
+
+    if (sortBy === 'price_asc') {
+      list = [...list].sort((a, b) => Number(a.price) - Number(b.price));
+    } else if (sortBy === 'price_desc') {
+      list = [...list].sort((a, b) => Number(b.price) - Number(a.price));
+    } else if (sortBy === 'newest') {
+      list = [...list].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     } else {
-      toast.success(`${product.name} added to cart!`, { position: "top-right", autoClose: 2000 });
+      list = [...list].sort((a, b) => Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured)));
     }
+    return list;
+  }, [products, searchTerm, selectedCategory, sortBy, inStockOnly]);
+
+  const handleCategoryClick = (catName) => {
+    setSelectedCategory(catName);
+    const next = new URLSearchParams(searchParams);
+    if (catName === 'All') next.delete('category');
+    else next.set('category', catName);
+    setSearchParams(next);
   };
 
-  const handleUpdateQuantity = async (product, change) => {
-    const cartItem = getCartItemByProductId(product.id);
-    if (!cartItem) return;
-    
-    const newQuantity = cartItem.quantity + change;
-    
-    if (newQuantity <= 0) {
-      await removeItem(cartItem.id);
-      return;
-    }
-    
-    if (newQuantity > product.stocks) {
-      toast.error(`Only ${product.stocks} units are available.`, { position: "top-right", autoClose: 3000 });
-      return;
-    }
-    
-    const res = await updateQuantity(cartItem.id, newQuantity);
-    if (!res.success) {
-      toast.error(res.error, { position: "top-right", autoClose: 3000 });
-    }
+  const handleResetFilters = () => {
+    setSearchTerm('');
+    setSelectedCategory('All');
+    setSortBy('featured');
+    setInStockOnly(false);
+    setSearchParams({});
   };
-
-  if (loading) return <div className="text-center py-10 text-gray-600 text-lg">Loading products...</div>;
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900 font-sans">
-      {/* Header */}
-      <header className="bg-white shadow-sm sticky top-0 z-10">
-        <div className="container mx-auto px-4 py-4 flex justify-between items-center">
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900">Xitei Shop</h1>
-          
-          <div className="flex items-center space-x-6">
-            <div className="relative flex-1 max-w-md hidden md:block">
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search products..."
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
-              />
-              <svg className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
+    <div className="min-h-screen flex flex-col bg-gray-50 text-gray-900">
+      <Navbar
+        searchTerm={searchTerm}
+        onSearchChange={setSearchTerm}
+        onOpenCart={() => setIsCartOpen(true)}
+      />
+
+      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-8 flex-grow">
+        {/* Page Header + Controls */}
+        <div className="bg-white border border-gray-200 rounded-lg p-5 mb-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Shop Catalog</h1>
+              <p className="text-sm text-gray-500 mt-0.5">
+                {loading
+                  ? 'Loading products...'
+                  : `Showing ${filteredProducts.length} ${filteredProducts.length === 1 ? 'product' : 'products'}`}
+              </p>
             </div>
 
-            <button 
-              onClick={() => setIsCartOpen(true)}  
-              className="relative p-2 text-gray-600 hover:text-gray-900 transition-colors"
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={inStockOnly}
+                  onChange={(e) => setInStockOnly(e.target.checked)}
+                  className="h-4 w-4 rounded border-gray-300 text-gray-900 focus:ring-gray-900"
+                />
+                <span>In stock only</span>
+              </label>
+
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                aria-label="Sort products"
+                className="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-900"
+              >
+                <option value="featured">Sort: Featured</option>
+                <option value="newest">Sort: Newest</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Category Filter Strip */}
+          <div className="mt-4 pt-4 border-t border-gray-100 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleCategoryClick('All')}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                selectedCategory === 'All'
+                  ? 'bg-gray-900 text-white border-gray-900'
+                  : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400'
+              }`}
             >
-              <FontAwesomeIcon icon={faShoppingCart} size="lg" />
-              {getTotalItems() > 0 && (
-                <span className="absolute top-0 right-0 transform translate-x-1/2 -translate-y-1/2 bg-red-600 text-white text-[10px] font-bold h-5 w-5 flex items-center justify-center rounded-full">
-                  {getTotalItems()}
-                </span>
-              )}
+              All Categories
             </button>
-            <LogOutButton />
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => handleCategoryClick(cat.name)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                  selectedCategory.toLowerCase() === cat.name.toLowerCase()
+                    ? 'bg-gray-900 text-white border-gray-900'
+                    : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400'
+                }`}
+              >
+                {cat.name}
+              </button>
+            ))}
+
+            {(searchTerm || selectedCategory !== 'All' || inStockOnly) && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="ml-auto text-xs font-medium text-gray-600 hover:text-gray-900 underline cursor-pointer"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         </div>
-        {/* Mobile Search */}
-        <div className="md:hidden px-4 pb-4 bg-white">
-            <div className="relative">
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search products..."
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-              />
-              <svg className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-            </div>
-        </div>
-      </header>
 
-      {/* Main Content */}
-      <main className="container mx-auto px-4 py-8">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
-          {filteredProducts.length === 0 ? (
-            <p className="text-gray-500 col-span-full text-center py-10">No products found.</p>
-          ) : (
-            filteredProducts.map((product) => {
-              const quantity = getItemQuantity(product.id);
-              const outOfStock = product.stocks <= 0;
-              
-              return (
-                <div 
-                  key={product.id} 
-                  className="bg-white border border-gray-200 rounded-lg overflow-hidden flex flex-col hover:shadow-md transition-shadow"
-                >
-                  <div className="relative pb-[100%] bg-white border-b border-gray-100">
-                    {product.image ? (
-                      <img
-                        src={`http://localhost:8000${product.image}`}
-                        alt={product.name}
-                        className={`absolute top-0 left-0 w-full h-full object-contain p-4 ${outOfStock ? 'opacity-50 grayscale' : ''}`}
-                      />
-                    ) : (
-                      <div className="absolute top-0 left-0 w-full h-full bg-gray-50 flex items-center justify-center text-gray-400">
-                        No image
-                      </div>
-                    )}
-                  </div>
-                  
-                  <div className="p-4 flex flex-col flex-grow">
-                    <p className="text-xs text-gray-500 mb-1 uppercase tracking-wider">{product.category?.name || 'General'}</p>
-                    <h2 className="text-sm font-medium text-gray-900 mb-1 line-clamp-2">{product.name}</h2>
-                    <div className="mt-auto pt-2">
-                      <div className="flex justify-between items-end mb-3">
-                        <span className="text-lg font-bold text-gray-900">${product.price}</span>
-                        <div className="text-right">
-                           {product.stocks > 5 ? (
-                             <span className="text-xs font-medium text-green-700">In Stock</span>
-                           ) : product.stocks > 0 ? (
-                             <span className="text-xs font-medium text-orange-600">Only {product.stocks} left</span>
-                           ) : (
-                             <span className="text-xs font-medium text-red-600">Out of Stock</span>
-                           )}
-                        </div>
-                      </div>
-                      
-                      {/* Cart Controls */}
-                      <div className="h-9">
-                        {quantity > 0 ? (
-                          <div className="flex items-center justify-between border border-gray-300 rounded-md overflow-hidden h-full">
-                            <button 
-                              onClick={() => handleUpdateQuantity(product, -1)} 
-                              className="w-1/3 h-full flex items-center justify-center bg-gray-50 hover:bg-gray-100 text-gray-600 transition-colors"
-                              title="Decrease quantity"
-                            >
-                              <FontAwesomeIcon icon={faMinus} size="xs" />
-                            </button>
-                            <span className="w-1/3 text-center text-sm font-medium text-gray-900 bg-white border-l border-r border-gray-200 h-full flex items-center justify-center">{quantity}</span>
-                            <button 
-                              onClick={() => handleUpdateQuantity(product, 1)} 
-                              disabled={quantity >= product.stocks}
-                              className={`w-1/3 h-full flex items-center justify-center transition-colors ${quantity >= product.stocks ? 'bg-gray-100 text-gray-300 cursor-not-allowed' : 'bg-gray-50 hover:bg-gray-100 text-gray-600'}`}
-                              title="Increase quantity"
-                            >
-                              <FontAwesomeIcon icon={faPlus} size="xs" />
-                            </button>
-                          </div>
-                        ) : (
-                          <button 
-                            onClick={() => handleAddToCart(product)} 
-                            disabled={outOfStock}
-                            className={`w-full h-full rounded-md text-sm font-medium transition-colors flex items-center justify-center ${outOfStock ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-gray-900 hover:bg-black text-white'}`}
-                          >
-                            {outOfStock ? 'Out of Stock' : 'Add to Cart'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
+        {/* Error State */}
+        {error && (
+          <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-4 mb-6 text-sm">
+            {error}
+          </div>
+        )}
+
+        {/* Product Grid */}
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+              <div key={n} className="bg-white border border-gray-200 rounded-lg p-4 animate-pulse">
+                <div className="aspect-square bg-gray-100 rounded mb-4" />
+                <div className="h-3 w-1/3 bg-gray-100 rounded mb-2" />
+                <div className="h-4 w-4/5 bg-gray-100 rounded mb-4" />
+                <div className="h-9 bg-gray-100 rounded" />
+              </div>
+            ))}
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="bg-white border border-gray-200 rounded-lg p-12 text-center">
+            <h2 className="text-lg font-semibold text-gray-900">No matching products</h2>
+            <p className="text-sm text-gray-500 mt-1">
+              Try adjusting your search query or clearing your active filters.
+            </p>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="mt-4 px-5 py-2 bg-gray-900 text-white text-sm font-medium rounded-md hover:bg-black transition-colors cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+            {filteredProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
       </main>
 
-      {/* Render CartSidebar */}
+      <Footer />
       <CartSidebar isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} />
     </div>
   );
