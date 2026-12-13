@@ -71,3 +71,23 @@ class PaymentAndOrderLifecycleTest(TestCase):
         self.product.refresh_from_db()
         self.assertEqual(self.product.stocks, 5)
         self.assertEqual(StockMovement.objects.filter(product=self.product).count(), 2)
+
+    def test_admin_dashboard_and_order_status_permissions(self):
+        self.client.force_authenticate(user=self.user)
+        res_forbidden = self.client.get('/api/payment/admin/dashboard/')
+        self.assertEqual(res_forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        order = Order.objects.create(user=self.user, total_amount=Decimal('50.00'), status='processing')
+        self.client.force_authenticate(user=self.admin)
+        res_dash = self.client.get('/api/payment/admin/dashboard/')
+        self.assertEqual(res_dash.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_dash.data['stats']['total_orders'], 1)
+        self.assertEqual(res_dash.data['stats']['total_revenue'], '50.00')
+
+        res_ship = self.client.patch(
+            f'/api/payment/admin/orders/{order.id}/status/',
+            {'status': 'shipped'},
+            format='json',
+        )
+        self.assertEqual(res_ship.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_ship.data['status'], 'shipped')

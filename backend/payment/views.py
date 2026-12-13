@@ -296,7 +296,7 @@ class AdminDashboardView(APIView):
                     'total_products': len(all_products),
                     'total_orders': total_orders,
                     'total_customers': total_customers,
-                    'total_revenue': str(total_revenue),
+                    'total_revenue': f'{total_revenue:.2f}',
                     'low_stock_count': len(low_stock_products),
                     'out_of_stock_count': len(out_of_stock_products),
                 },

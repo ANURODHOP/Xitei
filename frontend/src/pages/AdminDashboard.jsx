@@ -253,7 +253,7 @@ const AdminDashboard = () => {
         </div>
 
         {/* Admin Tabs */}
-        <div className="border-b border-gray-200 mb-6 flex flex-wrap gap-6 text-sm font-medium">
+        <div className="border-b border-gray-200 mb-6 flex gap-5 overflow-x-auto whitespace-nowrap text-sm font-medium">
           {[
             { id: 'overview', label: 'Overview' },
             { id: 'inventory', label: 'Inventory & Stock' },

@@ -67,13 +67,13 @@ export default function Landing() {
     .slice(0, 4);
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-gray-900">
+    <div className="min-h-screen flex flex-col bg-white text-gray-900 overflow-x-hidden">
       <Navbar />
 
       {/* Hero Section */}
       <section className="border-b border-gray-100 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-6 order-2 lg:order-1">
+          <div className="lg:col-span-6 order-2 lg:order-1 min-w-0">
             <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200 mb-5">
               Everyday Essentials &bull; Live Stock Tracking
             </span>
@@ -117,7 +117,7 @@ export default function Landing() {
             </div>
           </div>
 
-          <div className="lg:col-span-6 order-1 lg:order-2 flex justify-center lg:justify-end">
+          <div className="lg:col-span-6 order-1 lg:order-2 min-w-0 flex justify-center lg:justify-end">
             <Suspense
               fallback={
                 <div className="w-full max-w-[460px] aspect-square bg-gray-50 border border-gray-200 rounded-xl flex items-center justify-center text-xs text-gray-500">
