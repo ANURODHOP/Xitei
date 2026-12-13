@@ -5,13 +5,13 @@ from django.core.cache import cache  # Using Redis cache
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
 from rest_framework_simplejwt.tokens import RefreshToken
 from social_django.utils import psa  # For social auth
-from rest_framework.permissions import IsAuthenticated
 from django.core.exceptions import ObjectDoesNotExist
+
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
@@ -35,15 +35,22 @@ class RegisterView(APIView):
         cache.set(f'otp_{email}', {'otp': otp, 'data': pending_data}, timeout=300)
 
         # Send OTP via email
-        send_mail(
-            'Your OTP for Registration',
-            f'Your OTP is {otp}. It expires in 5 minutes.',
-            settings.EMAIL_HOST_USER,
-            [email],
-            fail_silently=False,
-        )
+        try:
+            send_mail(
+                'Your OTP for Registration',
+                f'Your OTP is {otp}. It expires in 5 minutes.',
+                settings.EMAIL_HOST_USER,
+                [email],
+                fail_silently=False,
+            )
+        except Exception as e:
+            return Response(
+                {'error': f'Unable to send OTP email: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
         return Response({'message': 'OTP sent to your email. Please verify.'}, status=status.HTTP_200_OK)
+
 
 class VerifyOTPView(APIView):
     permission_classes = [AllowAny]
@@ -67,15 +74,18 @@ class VerifyOTPView(APIView):
         # Clear cache
         cache.delete(f'otp_{email}')
 
-        #Send Email Notification
-        send_mail(
-            'Registration Successful',
-            f'Your account has been successfully created on Xitei App.',
-            settings.EMAIL_HOST_USER,
-            [email],
-            fail_silently=False,
-        )
-        
+        # Send Email Notification
+        try:
+            send_mail(
+                'Registration Successful',
+                'Your account has been successfully created on Xitei App.',
+                settings.EMAIL_HOST_USER,
+                [email],
+                fail_silently=True,
+            )
+        except Exception:
+            pass
+
         # Generate JWT
         refresh = RefreshToken.for_user(user)
         return Response({
@@ -83,6 +93,7 @@ class VerifyOTPView(APIView):
             'access': str(refresh.access_token),
             'message': 'Registration successful'
         }, status=status.HTTP_201_CREATED)
+
 
 class LoginView(APIView):
     permission_classes = [AllowAny]
@@ -101,7 +112,7 @@ class LoginView(APIView):
         except ObjectDoesNotExist:
             try:
                 # If not, try by email
-                user = User.objects.get(email=email_or_username)
+                user = User.objects.filter(email=email_or_username).first()
             except ObjectDoesNotExist:
                 pass
 
@@ -112,7 +123,7 @@ class LoginView(APIView):
                 'refresh': str(refresh),
                 'access': str(refresh.access_token)
             }, status=status.HTTP_200_OK)
-        
+
         return Response({'error': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
 
 
@@ -120,6 +131,54 @@ class ValidateTokenView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return Response({'valid': True, 'username': request.user.username, 'email': request.user.email})
+        user = request.user
+        return Response({
+            'valid': True,
+            'id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'first_name': user.first_name,
+            'last_name': user.last_name,
+            'is_staff': user.is_staff,
+            'is_superuser': user.is_superuser,
+            'date_joined': user.date_joined,
+        })
 
-# Callback is handled by social_django URLs (see urls.py below)
+
+class ProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        return Response({
+            'id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'first_name': user.first_name,
+            'last_name': user.last_name,
+            'is_staff': user.is_staff,
+            'date_joined': user.date_joined,
+        })
+
+    def patch(self, request):
+        user = request.user
+        if 'first_name' in request.data:
+            user.first_name = (request.data.get('first_name') or '').strip()
+        if 'last_name' in request.data:
+            user.last_name = (request.data.get('last_name') or '').strip()
+        if 'email' in request.data:
+            email = (request.data.get('email') or '').strip()
+            if email:
+                user.email = email
+        user.save()
+        return Response({
+            'id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'first_name': user.first_name,
+            'last_name': user.last_name,
+            'is_staff': user.is_staff,
+            'date_joined': user.date_joined,
+        })
+
+# Callback is handled by social_django URLs (see urls.py)
