@@ -10,17 +10,15 @@ from django.core.wsgi import get_wsgi_application
 
 app = get_wsgi_application()
 
-# Auto-run migrations and quick-commerce catalog sync on PostgreSQL using an advisory lock
+# Auto-run migrations and quick-commerce catalog sync on PostgreSQL using transaction-scoped advisory lock
 if os.getenv('DATABASE_URL'):
     try:
         from django.core.management import call_command
-        from django.db import connection
+        from django.db import connection, transaction
         from products.seed import sync_quick_commerce_catalog
 
-        with connection.cursor() as cursor:
-            if connection.vendor == 'postgresql':
-                cursor.execute('SELECT pg_advisory_lock(88442211)')
-            try:
+        try:
+            with connection.cursor() as cursor:
                 existing_tables = connection.introspection.table_names()
                 needs_migrate = (
                     'products_wishlistitem' not in existing_tables
@@ -37,12 +35,15 @@ if os.getenv('DATABASE_URL'):
                     if 'is_archived' not in prod_cols:
                         needs_migrate = True
 
-                if needs_migrate:
-                    call_command('migrate', interactive=False)
+            if needs_migrate:
+                call_command('migrate', interactive=False)
 
-                sync_quick_commerce_catalog(create_missing_products=True)
-            finally:
+            with transaction.atomic():
                 if connection.vendor == 'postgresql':
-                    cursor.execute('SELECT pg_advisory_unlock(88442211)')
+                    with connection.cursor() as cursor:
+                        cursor.execute('SELECT pg_advisory_xact_lock(88442211)')
+                sync_quick_commerce_catalog(create_missing_products=True)
+        finally:
+            connection.close()
     except Exception as e:
         print(f'Auto-init warning: {e}')

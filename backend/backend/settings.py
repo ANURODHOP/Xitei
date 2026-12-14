@@ -72,7 +72,13 @@ ASGI_APPLICATION = 'backend.asgi.application'  # For Channels
 DATABASE_URL = os.getenv('DATABASE_URL')
 if DATABASE_URL:
     DATABASES = {
-        'default': dj_database_url.config(default=DATABASE_URL, conn_max_age=600)
+        'default': {
+            **dj_database_url.config(
+                default=DATABASE_URL.replace('pooler.supabase.com:5432/', 'pooler.supabase.com:6543/'),
+                conn_max_age=0,
+            ),
+            'DISABLE_SERVER_SIDE_CURSORS': True,
+        }
     }
 else:
     DATABASES = {
