@@ -1140,7 +1140,7 @@ const AdminDashboard = () => {
                                       {d.availability_status.replace('_', ' ')}
                                     </span>
                                   </td>
-                                  <td className="px-5 py-3 font-bold">{d.active_order_count ?? 0}</td>
+                                  <td className="px-5 py-3 font-bold">{d.active_orders_count ?? 0}</td>
                                   <td className="px-5 py-3 text-right space-x-2 whitespace-nowrap">
                                     <button
                                       type="button"
@@ -1240,9 +1240,18 @@ const AdminDashboard = () => {
                           <LeafletMap
                             heightClass="h-80"
                             center={[
-                              selectedTrackOrder.delivery_lat || 27.7172,
-                              selectedTrackOrder.delivery_lng || 85.324,
+                              selectedTrackOrder.delivery_lat || dashboard?.store_hub?.lat || 27.7172,
+                              selectedTrackOrder.delivery_lng || dashboard?.store_hub?.lng || 85.324,
                             ]}
+                            storeHub={
+                              dashboard?.store_hub
+                                ? {
+                                    lat: dashboard.store_hub.lat,
+                                    lng: dashboard.store_hub.lng,
+                                    label: dashboard.store_hub.name,
+                                  }
+                                : null
+                            }
                             destination={
                               selectedTrackOrder.delivery_lat != null
                                 ? {

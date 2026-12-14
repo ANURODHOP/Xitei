@@ -16,6 +16,7 @@ const DELIVERY_STATUS_STYLE = {
 
 const DeliveryDashboard = () => {
   const [profile, setProfile] = useState(null);
+  const [storeHub, setStoreHub] = useState(null);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState(null);
@@ -30,7 +31,8 @@ const DeliveryDashboard = () => {
       const res = await axios.get(`${API_URL}/api/payment/delivery/dashboard/`, {
         headers: getAuthHeaders(),
       });
-      setProfile(res.data.delivery_person || null);
+      setProfile(res.data.profile || res.data.delivery_person || null);
+      setStoreHub(res.data.store_hub || null);
       setOrders(Array.isArray(res.data.orders) ? res.data.orders : []);
     } catch (err) {
       toast.error(err.response?.data?.error || 'Could not load assigned deliveries.');
@@ -335,13 +337,18 @@ const DeliveryDashboard = () => {
                           </div>
                         </div>
 
-                        <div className="lg:col-span-6">
+                        <div className="lg:col-span-6 space-y-2">
                           <LeafletMap
                             heightClass="h-64"
                             center={[
-                              order.delivery_lat || 27.7172,
-                              order.delivery_lng || 85.324,
+                              order.delivery_lat || storeHub?.lat || 27.7172,
+                              order.delivery_lng || storeHub?.lng || 85.324,
                             ]}
+                            storeHub={
+                              storeHub
+                                ? { lat: storeHub.lat, lng: storeHub.lng, label: storeHub.name }
+                                : null
+                            }
                             destination={
                               order.delivery_lat != null && order.delivery_lng != null
                                 ? { lat: order.delivery_lat, lng: order.delivery_lng, label: customerName }
@@ -353,6 +360,11 @@ const DeliveryDashboard = () => {
                                 : null
                             }
                           />
+                          {order.delivery_lat == null && (
+                            <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
+                              Customer coordinates not pinned — showing Xitei Hub map; tap Open Navigation for street directions.
+                            </p>
+                          )}
                         </div>
                       </div>
                     </div>

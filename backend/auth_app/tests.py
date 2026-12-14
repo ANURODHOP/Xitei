@@ -1,10 +1,14 @@
+import io
+import json
+from unittest.mock import patch
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from payment.models import DeliveryPerson
 from .models import CustomerAddress
+from .pipeline import _is_allowed_frontend_origin
 
 
 class AuthAndProfileAPITest(TestCase):
@@ -115,3 +119,63 @@ class AuthAndProfileAPITest(TestCase):
             format='json',
         )
         self.assertEqual(bad_coord.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @override_settings(SOCIAL_AUTH_GOOGLE_OAUTH2_KEY='test-client-id.apps.googleusercontent.com')
+    @patch('auth_app.views.urllib.request.urlopen')
+    def test_google_id_token_login_creates_and_links_user(self, mock_urlopen):
+        class FakeResp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        # 1. Brand new Google user
+        payload1 = json.dumps({
+            'aud': 'test-client-id.apps.googleusercontent.com',
+            'iss': 'https://accounts.google.com',
+            'sub': 'google-uid-001',
+            'email': 'newgoogle@example.com',
+            'email_verified': 'true',
+            'given_name': 'Naya',
+            'family_name': 'User',
+        }).encode('utf-8')
+        mock_urlopen.return_value = FakeResp(payload1)
+
+        res = self.client.post('/api/auth/google/', {'credential': 'fake-jwt-1'}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn('access', res.data)
+        self.assertIn('refresh', res.data)
+        self.assertEqual(res.data['user']['email'], 'newgoogle@example.com')
+
+        # 2. Existing customer logs in via Google using same verified email
+        payload2 = json.dumps({
+            'aud': 'test-client-id.apps.googleusercontent.com',
+            'iss': 'accounts.google.com',
+            'sub': 'google-uid-002',
+            'email': 'u@test.com',
+            'email_verified': 'true',
+        }).encode('utf-8')
+        mock_urlopen.return_value = FakeResp(payload2)
+
+        res2 = self.client.post('/api/auth/google/', {'credential': 'fake-jwt-2'}, format='json')
+        self.assertEqual(res2.status_code, status.HTTP_200_OK)
+        self.assertEqual(res2.data['user']['username'], 'testuser')
+
+        # 3. Mismatched client audience must fail 401
+        payload_bad = json.dumps({
+            'aud': 'wrong-client-id',
+            'iss': 'https://accounts.google.com',
+            'sub': 'google-uid-003',
+            'email': 'attacker@example.com',
+            'email_verified': 'true',
+        }).encode('utf-8')
+        mock_urlopen.return_value = FakeResp(payload_bad)
+
+        res_bad = self.client.post('/api/auth/google/', {'credential': 'fake-jwt-bad'}, format='json')
+        self.assertEqual(res_bad.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_oauth_origin_allowlist(self):
+        self.assertTrue(_is_allowed_frontend_origin('https://xitei-frontend.vercel.app'))
+        self.assertTrue(_is_allowed_frontend_origin('http://localhost:5173'))
+        self.assertFalse(_is_allowed_frontend_origin('https://evil-phishing.example.com'))

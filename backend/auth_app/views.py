@@ -1,4 +1,9 @@
+import json
 import random
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
 from django.core.mail import send_mail
 from django.conf import settings
 from django.core.cache import cache
@@ -11,6 +16,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
+from social_django.models import UserSocialAuth
 
 from .models import CustomerAddress
 from .serializers import CustomerAddressSerializer
@@ -143,6 +149,90 @@ class LoginView(APIView):
             }, status=status.HTTP_200_OK)
 
         return Response({'error': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
+
+
+def _unique_username_from_email(email):
+    base = re.sub(r'[^a-zA-Z0-9_]', '', (email.split('@')[0] or 'user'))[:24] or 'user'
+    candidate = base
+    suffix = 1
+    while User.objects.filter(username=candidate).exists():
+        candidate = f'{base[:20]}_{suffix}'
+        suffix += 1
+    return candidate
+
+
+class GoogleTokenLoginView(APIView):
+    """Verify a Google ID token from Google Identity Services and issue Xitei JWT tokens."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        id_token = (request.data.get('credential') or request.data.get('id_token') or '').strip()
+        if not id_token:
+            return Response({'error': 'Google credential token is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        verify_url = f'https://oauth2.googleapis.com/tokeninfo?id_token={urllib.parse.quote(id_token)}'
+        try:
+            with urllib.request.urlopen(verify_url, timeout=8) as resp:
+                token_data = json.loads(resp.read().decode('utf-8'))
+        except urllib.error.HTTPError:
+            return Response({'error': 'Invalid or expired Google credential.'}, status=status.HTTP_401_UNAUTHORIZED)
+        except Exception:
+            return Response({'error': 'Unable to verify Google login right now. Please try again.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        expected_client_id = (getattr(settings, 'SOCIAL_AUTH_GOOGLE_OAUTH2_KEY', '') or '').strip()
+        aud = (token_data.get('aud') or '').strip()
+        iss = (token_data.get('iss') or '').strip()
+        email = (token_data.get('email') or '').strip().lower()
+        email_verified = str(token_data.get('email_verified', '')).lower() == 'true'
+        sub = (token_data.get('sub') or '').strip()
+
+        if iss not in ('accounts.google.com', 'https://accounts.google.com'):
+            return Response({'error': 'Untrusted Google token issuer.'}, status=status.HTTP_401_UNAUTHORIZED)
+        if expected_client_id and aud != expected_client_id:
+            return Response({'error': 'Google client ID mismatch.'}, status=status.HTTP_401_UNAUTHORIZED)
+        if not email or not email_verified:
+            return Response({'error': 'Verified Google email address is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            social = UserSocialAuth.objects.select_related('user').filter(provider='google-oauth2', uid=sub).first() if sub else None
+            if social and social.user:
+                user = social.user
+            else:
+                user = User.objects.filter(email__iexact=email).first()
+                if not user:
+                    user = User.objects.create_user(
+                        username=_unique_username_from_email(email),
+                        email=email,
+                        first_name=(token_data.get('given_name') or '')[:30],
+                        last_name=(token_data.get('family_name') or '')[:150],
+                    )
+                    user.set_unusable_password()
+                    user.save()
+                if sub and not UserSocialAuth.objects.filter(user=user, provider='google-oauth2').exists():
+                    UserSocialAuth.objects.create(user=user, provider='google-oauth2', uid=sub, extra_data={})
+
+            updated_fields = []
+            if not user.first_name and token_data.get('given_name'):
+                user.first_name = token_data['given_name'][:30]
+                updated_fields.append('first_name')
+            if not user.last_name and token_data.get('family_name'):
+                user.last_name = token_data['family_name'][:150]
+                updated_fields.append('last_name')
+            if updated_fields:
+                user.save(update_fields=updated_fields)
+
+        login(request, user, backend='social_core.backends.google.GoogleOAuth2')
+        refresh = RefreshToken.for_user(user)
+        return Response(
+            {
+                'refresh': str(refresh),
+                'access': str(refresh.access_token),
+                'user': _user_role_payload(user),
+                'message': 'Google sign-in successful',
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class ValidateTokenView(APIView):

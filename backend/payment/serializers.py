@@ -96,6 +96,10 @@ class OrderSerializer(serializers.ModelSerializer):
         dp = obj.delivery_person
         if not dp:
             return None
+        tracking_active = (
+            obj.status != 'cancelled'
+            and obj.delivery_status in ('assigned', 'picked_up', 'on_the_way')
+        )
         return {
             'id': dp.id,
             'full_name': dp.full_name,
@@ -103,6 +107,9 @@ class OrderSerializer(serializers.ModelSerializer):
             'vehicle_type': dp.vehicle_type,
             'vehicle_number': dp.vehicle_number,
             'availability_status': dp.availability_status,
+            'current_lat': float(dp.current_lat) if (tracking_active and dp.current_lat is not None) else None,
+            'current_lng': float(dp.current_lng) if (tracking_active and dp.current_lng is not None) else None,
+            'location_updated_at': dp.location_updated_at if tracking_active else None,
         }
 
     def get_eta(self, obj):

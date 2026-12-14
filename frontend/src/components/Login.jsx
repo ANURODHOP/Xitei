@@ -10,7 +10,13 @@ import { API_URL } from '../utils/api';
 const LoginForm = () => {
   const [emailOrUsername, setEmailOrUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('oauth_error')) {
+      return 'Google sign-in could not be completed. Please try again or sign in with email and password.';
+    }
+    return null;
+  });
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
   const { loginWithTokens } = useAuth();

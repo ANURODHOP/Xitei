@@ -1,9 +1,9 @@
 import os
 import dj_database_url
+from datetime import timedelta
 from pathlib import Path
-from dotenv import load_dotenv  # For loading .env
+from dotenv import load_dotenv
 
-# Load environment variables from .env file
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -11,7 +11,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
-SECRET_KEY = os.getenv('SECRET_KEY', 'your-default-secret-key')  # Use .env for this
+SECRET_KEY = os.getenv('SECRET_KEY', 'your-default-secret-key')
 
 DEBUG = os.getenv('DEBUG', 'True') == 'True'
 
@@ -24,29 +24,29 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'rest_framework',  # For APIs
-    'corsheaders',     # For CORS
-    'social_django',   # For Google OAuth
-    'auth_app',        # Your app
-    'products',    # Your products app
-    'cart',        # Your cart app
-    'payment',    # Your payments app using stripe
+    'rest_framework',
+    'corsheaders',
+    'social_django',
+    'auth_app',
+    'products',
+    'cart',
+    'payment',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    'whitenoise.middleware.WhiteNoiseMiddleware',  # Whitenoise for static files
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
-    'corsheaders.middleware.CorsMiddleware',  # CORS middleware
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'social_django.middleware.SocialAuthExceptionMiddleware',  # For social auth
+    'social_django.middleware.SocialAuthExceptionMiddleware',
 ]
 
-ROOT_URLCONF = 'backend.urls'  # Adjust to your project name
+ROOT_URLCONF = 'backend.urls'
 
 TEMPLATES = [
     {
@@ -59,7 +59,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
-                'social_django.context_processors.backends',  # For social auth
+                'social_django.context_processors.backends',
                 'social_django.context_processors.login_redirect',
             ],
         },
@@ -67,7 +67,7 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = 'backend.wsgi.application'
-ASGI_APPLICATION = 'backend.asgi.application'  # For Channels
+ASGI_APPLICATION = 'backend.asgi.application'
 
 DATABASE_URL = os.getenv('DATABASE_URL')
 if DATABASE_URL:
@@ -106,7 +106,6 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# REST Framework settings with JWT
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework_simplejwt.authentication.JWTAuthentication',
@@ -114,8 +113,6 @@ REST_FRAMEWORK = {
     ],
 }
 
-# Simple JWT settings
-from datetime import timedelta
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(days=15),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=15),
@@ -124,13 +121,13 @@ SIMPLE_JWT = {
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
 
-# CORS settings
 FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173').rstrip('/')
 if DEBUG:
     CORS_ALLOW_ALL_ORIGINS = True
 else:
     CORS_ALLOWED_ORIGINS = [
         FRONTEND_URL,
+        'https://xitei-frontend.vercel.app',
         'http://localhost:5173',
     ]
     CORS_ALLOWED_ORIGIN_REGEXES = [
@@ -138,6 +135,7 @@ else:
     ]
     CSRF_TRUSTED_ORIGINS = [
         FRONTEND_URL,
+        'https://xitei-frontend.vercel.app',
         'https://*.vercel.app',
     ]
 CORS_ALLOW_CREDENTIALS = True
@@ -150,27 +148,27 @@ EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True') == 'True'
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD')
 
-#Stripe api keys
 STRIPE_SECRET_KEY = os.getenv('STRIPE_SECRET_KEY')
 STRIPE_PUBLISHABLE_KEY = os.getenv('STRIPE_PUBLISHABLE_KEY')
 
+# HTTPS Proxy & Social Auth (Google OAuth)
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SOCIAL_AUTH_REDIRECT_IS_HTTPS = not DEBUG
 
-# Social Auth (Google OAuth)
 AUTHENTICATION_BACKENDS = (
     'social_core.backends.google.GoogleOAuth2',
     'django.contrib.auth.backends.ModelBackend',
 )
 
-SOCIAL_AUTH_GOOGLE_OAUTH2_KEY = os.getenv('GOOGLE_CLIENT_ID')
-SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET = os.getenv('GOOGLE_CLIENT_SECRET')
-SOCIAL_AUTH_GOOGLE_OAUTH2_SCOPE = ['email', 'profile']  # Permissions to request from Google
+SOCIAL_AUTH_GOOGLE_OAUTH2_KEY = (os.getenv('GOOGLE_CLIENT_ID') or '').strip()
+SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET = (os.getenv('GOOGLE_CLIENT_SECRET') or '').strip()
+SOCIAL_AUTH_GOOGLE_OAUTH2_SCOPE = ['email', 'profile']
+SOCIAL_AUTH_FIELDS_STORED_IN_SESSION = ['frontend_origin']
 
-_FRONTEND = os.getenv('FRONTEND_URL', 'http://localhost:5173')
-LOGIN_REDIRECT_URL = f'{_FRONTEND}/oauth-success'
-SOCIAL_AUTH_LOGIN_REDIRECT_URL = f'{_FRONTEND}/oauth-success'
-SOCIAL_AUTH_LOGIN_ERROR_URL = f'{_FRONTEND}/login'
+LOGIN_REDIRECT_URL = f'{FRONTEND_URL}/oauth-success'
+SOCIAL_AUTH_LOGIN_REDIRECT_URL = f'{FRONTEND_URL}/oauth-success'
+SOCIAL_AUTH_LOGIN_ERROR_URL = f'{FRONTEND_URL}/login?oauth_error=google_auth_failed'
 
-# Redis Cache — optional. Falls back to local memory cache if REDIS_URL is not set.
 REDIS_URL = os.getenv('REDIS_URL')
 if REDIS_URL:
     CACHES = {
@@ -179,10 +177,9 @@ if REDIS_URL:
             'LOCATION': REDIS_URL,
             'OPTIONS': {
                 'CLIENT_CLASS': 'django_redis.client.DefaultClient',
-            }
+            },
         }
     }
-    # Django Channels with Redis
     CHANNEL_LAYERS = {
         'default': {
             'BACKEND': 'channels_redis.core.RedisChannelLayer',
@@ -192,7 +189,6 @@ if REDIS_URL:
         },
     }
 else:
-    # No Redis — use simple in-memory fallbacks (fine for serverless / single-process)
     CACHES = {
         'default': {
             'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
@@ -204,17 +200,16 @@ else:
         },
     }
 
-
 SOCIAL_AUTH_PIPELINE = (
     'social_core.pipeline.social_auth.social_details',
     'social_core.pipeline.social_auth.social_uid',
     'social_core.pipeline.social_auth.auth_allowed',
     'social_core.pipeline.social_auth.social_user',
     'social_core.pipeline.user.get_username',
+    'social_core.pipeline.social_auth.associate_by_email',
     'social_core.pipeline.user.create_user',
     'social_core.pipeline.social_auth.associate_user',
     'social_core.pipeline.social_auth.load_extra_data',
     'social_core.pipeline.user.user_details',
-    'auth_app.pipeline.generate_jwt_token',  # Custom pipeline to send JWT token
+    'auth_app.pipeline.generate_jwt_token',
 )
-

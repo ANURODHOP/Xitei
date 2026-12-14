@@ -483,6 +483,11 @@ class AdminDashboardView(APIView):
                 'out_of_stock_products': AdminProductSerializer(out_of_stock_products, many=True).data,
                 'recent_orders': OrderSerializer(recent_orders, many=True).data,
                 'active_deliveries': OrderSerializer(active_deliveries, many=True).data,
+                'store_hub': {
+                    'name': STORE_HUB_NAME,
+                    'lat': STORE_HUB_LAT,
+                    'lng': STORE_HUB_LNG,
+                },
             },
             status=status.HTTP_200_OK,
         )
