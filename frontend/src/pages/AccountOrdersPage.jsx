@@ -4,6 +4,7 @@ import axios from 'axios';
 import { toast } from 'react-toastify';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import AddressManager from '../components/AddressManager';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
@@ -17,8 +18,17 @@ const STATUS_BADGE = {
   cancelled: 'bg-red-50 text-red-700 border-red-200',
 };
 
+const DELIVERY_LABELS = {
+  unassigned: 'Packing at Hub',
+  assigned: 'Rider Assigned',
+  picked_up: 'Picked Up',
+  on_the_way: 'On the Way',
+  delivered: 'Delivered',
+  failed: 'Delivery Failed',
+};
+
 const AccountOrdersPage = ({ defaultTab = 'orders' }) => {
-  const { user, refreshUser, isAdmin } = useAuth();
+  const { user, refreshUser, isAdmin, isDeliveryPerson } = useAuth();
   const { addToCart } = useCart();
   const { wishlistItems, toggleWishlist, refreshWishlist } = useWishlist();
 
@@ -123,11 +133,18 @@ const AccountOrdersPage = ({ defaultTab = 'orders' }) => {
             <div className="p-4 bg-blue-800 text-white">
               <p className="text-xs text-blue-200 uppercase font-semibold">Customer Account</p>
               <p className="text-base font-extrabold truncate mt-0.5">{user?.username}</p>
-              {isAdmin && (
-                <span className="inline-block mt-1.5 px-2 py-0.5 text-[10px] font-bold bg-orange-500 text-white rounded">
-                  Admin Staff
-                </span>
-              )}
+              <div className="flex flex-wrap gap-1.5 mt-1.5">
+                {isAdmin && (
+                  <span className="inline-block px-2 py-0.5 text-[10px] font-bold bg-orange-500 text-white rounded">
+                    Admin Staff
+                  </span>
+                )}
+                {isDeliveryPerson && (
+                  <span className="inline-block px-2 py-0.5 text-[10px] font-bold bg-emerald-600 text-white rounded">
+                    Delivery Partner
+                  </span>
+                )}
+              </div>
             </div>
 
             <nav className="p-2 space-y-1 text-sm font-semibold">
@@ -141,6 +158,17 @@ const AccountOrdersPage = ({ defaultTab = 'orders' }) => {
                 }`}
               >
                 Order History ({orders.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('addresses')}
+                className={`w-full text-left px-3 py-2.5 rounded transition-colors cursor-pointer ${
+                  activeTab === 'addresses'
+                    ? 'bg-blue-50 text-blue-800'
+                    : 'text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                Saved Addresses
               </button>
               <button
                 type="button"
@@ -164,6 +192,14 @@ const AccountOrdersPage = ({ defaultTab = 'orders' }) => {
               >
                 Account Details
               </button>
+              {isDeliveryPerson && (
+                <Link
+                  to="/delivery"
+                  className="block px-3 py-2.5 rounded text-emerald-700 bg-emerald-50 hover:bg-emerald-100 mt-2"
+                >
+                  Open Delivery Portal &rarr;
+                </Link>
+              )}
               {isAdmin && (
                 <Link
                   to="/admin"
@@ -181,8 +217,10 @@ const AccountOrdersPage = ({ defaultTab = 'orders' }) => {
               <div className="space-y-4">
                 <div className="bg-white border border-slate-200 rounded-md p-5 shadow-xs flex items-center justify-between">
                   <div>
-                    <h1 className="text-xl font-extrabold text-slate-900">My Orders</h1>
-                    <p className="text-xs text-slate-500 mt-0.5">Track fulfillment status or cancel eligible orders</p>
+                    <h1 className="text-xl font-extrabold text-slate-900">My Orders &amp; Tracking</h1>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Follow live delivery rider progress on OpenStreetMap or cancel eligible orders
+                    </p>
                   </div>
                   <Link
                     to="/home"
@@ -209,7 +247,9 @@ const AccountOrdersPage = ({ defaultTab = 'orders' }) => {
                   </div>
                 ) : (
                   orders.map((order) => {
-                    const canCancel = order.status === 'pending' || order.status === 'processing';
+                    const canCancel =
+                      (order.status === 'pending' || order.status === 'processing') &&
+                      !['picked_up', 'on_the_way', 'delivered'].includes(order.delivery_status);
                     const badgeClass = STATUS_BADGE[order.status] || STATUS_BADGE.pending;
                     return (
                       <div key={order.id} className="bg-white border border-slate-200 rounded-md overflow-hidden shadow-xs">
@@ -227,12 +267,27 @@ const AccountOrdersPage = ({ defaultTab = 'orders' }) => {
                               <p className="text-[11px] text-slate-500 uppercase font-semibold">Total</p>
                               <p className="font-extrabold text-slate-900">{formatPrice(order.total_amount)}</p>
                             </div>
+                            <div>
+                              <p className="text-[11px] text-slate-500 uppercase font-semibold">Delivery Stage</p>
+                              <p className="text-xs font-bold text-blue-700">
+                                {DELIVERY_LABELS[order.delivery_status] || order.delivery_status}
+                                {order.eta?.label && order.status !== 'cancelled' && order.status !== 'delivered'
+                                  ? ` • ${order.eta.label}`
+                                  : ''}
+                              </p>
+                            </div>
                           </div>
 
-                          <div className="flex items-center gap-3">
+                          <div className="flex flex-wrap items-center gap-2.5">
                             <span className={`px-2.5 py-1 rounded text-xs font-bold border capitalize ${badgeClass}`}>
                               {order.status}
                             </span>
+                            <Link
+                              to={`/orders/${order.id}/track`}
+                              className="px-3 py-1.5 text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white rounded transition-colors"
+                            >
+                              Track Order
+                            </Link>
                             {canCancel && (
                               <button
                                 type="button"
@@ -245,6 +300,19 @@ const AccountOrdersPage = ({ defaultTab = 'orders' }) => {
                             )}
                           </div>
                         </div>
+
+                        {(order.delivery_person_detail || order.shipping_address) && (
+                          <div className="px-6 py-2.5 bg-blue-50/40 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                            <span className="truncate">
+                              <strong className="text-slate-800">Address:</strong> {order.shipping_address || 'Saved destination'}
+                            </span>
+                            {order.delivery_person_detail && (
+                              <span className="font-semibold text-emerald-800">
+                                Rider: {order.delivery_person_detail.full_name} ({order.delivery_person_detail.vehicle_type})
+                              </span>
+                            )}
+                          </div>
+                        )}
 
                         <div className="p-6 divide-y divide-slate-100">
                           {(order.items || []).map((item) => {
@@ -286,6 +354,12 @@ const AccountOrdersPage = ({ defaultTab = 'orders' }) => {
                     );
                   })
                 )}
+              </div>
+            )}
+
+            {activeTab === 'addresses' && (
+              <div className="bg-white border border-slate-200 rounded-md p-6 shadow-xs">
+                <AddressManager />
               </div>
             )}
 

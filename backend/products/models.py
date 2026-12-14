@@ -2,8 +2,40 @@ from django.db import models
 from django.contrib.auth.models import User
 
 
+OBSOLETE_FASHION_KEYWORDS = (
+    'fashion',
+    'shoe',
+    'shoes',
+    'footwear',
+    'apparel',
+    'clothing',
+    'pant',
+    'pants',
+    'trouser',
+    'trousers',
+    'shirt',
+    'shirts',
+    't-shirt',
+    't-shirts',
+    'jeans',
+    'sneaker',
+    'sneakers',
+    'dress',
+    'jacket',
+)
+
+
+def is_obsolete_fashion_name(name: str) -> bool:
+    lower = (name or '').strip().lower()
+    if not lower:
+        return False
+    return any(kw in lower for kw in OBSOLETE_FASHION_KEYWORDS)
+
+
 class Category(models.Model):
     name = models.CharField(max_length=100)
+    is_active = models.BooleanField(default=True)
+    slug = models.SlugField(max_length=120, blank=True, default='')
 
     class Meta:
         verbose_name_plural = 'Categories'
@@ -22,6 +54,8 @@ class Product(models.Model):
     low_stock_threshold = models.PositiveIntegerField(default=5)
     sku = models.CharField(max_length=64, unique=True, null=True, blank=True)
     is_featured = models.BooleanField(default=False)
+    is_archived = models.BooleanField(default=False)
+    prep_time_minutes = models.PositiveIntegerField(default=5)
     category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name='products')
     image = models.ImageField(upload_to='products/', null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

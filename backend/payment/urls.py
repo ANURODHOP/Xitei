@@ -1,11 +1,19 @@
 from django.urls import path
 from .views import (
+    AdminAssignDeliveryView,
+    AdminCustomerListView,
     AdminDashboardView,
+    AdminDeliveryPersonDetailView,
+    AdminDeliveryPersonListCreateView,
     AdminOrderListView,
     AdminOrderStatusUpdateView,
     CancelOrderView,
     ConfirmPaymentView,
     CreatePaymentIntentView,
+    DeliveryDashboardView,
+    DeliveryLocationUpdateView,
+    DeliveryOrderStatusUpdateView,
+    OrderTrackingView,
     UserOrderListView,
 )
 
@@ -14,7 +22,15 @@ urlpatterns = [
     path('confirm-payment/', ConfirmPaymentView.as_view(), name='confirm-payment'),
     path('orders/', UserOrderListView.as_view(), name='user-orders'),
     path('orders/<int:pk>/cancel/', CancelOrderView.as_view(), name='cancel-order'),
+    path('orders/<int:pk>/tracking/', OrderTrackingView.as_view(), name='order-tracking'),
     path('admin/dashboard/', AdminDashboardView.as_view(), name='admin-dashboard'),
     path('admin/orders/', AdminOrderListView.as_view(), name='admin-orders'),
     path('admin/orders/<int:pk>/status/', AdminOrderStatusUpdateView.as_view(), name='admin-order-status'),
+    path('admin/orders/<int:pk>/assign-delivery/', AdminAssignDeliveryView.as_view(), name='admin-assign-delivery'),
+    path('admin/delivery-personnel/', AdminDeliveryPersonListCreateView.as_view(), name='admin-delivery-personnel'),
+    path('admin/delivery-personnel/<int:pk>/', AdminDeliveryPersonDetailView.as_view(), name='admin-delivery-person-detail'),
+    path('admin/customers/', AdminCustomerListView.as_view(), name='admin-customers'),
+    path('delivery/dashboard/', DeliveryDashboardView.as_view(), name='delivery-dashboard'),
+    path('delivery/orders/<int:pk>/status/', DeliveryOrderStatusUpdateView.as_view(), name='delivery-order-status'),
+    path('delivery/location/', DeliveryLocationUpdateView.as_view(), name='delivery-location'),
 ]

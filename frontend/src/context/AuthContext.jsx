@@ -68,6 +68,8 @@ export const AuthProvider = ({ children }) => {
         setUser,
         isAuthenticated: Boolean(user),
         isAdmin: Boolean(user?.is_staff || user?.is_superuser),
+        isDeliveryPerson: Boolean(user?.is_delivery_person),
+        deliveryProfile: user?.delivery_profile || null,
         authLoading,
         refreshUser,
         loginWithTokens,

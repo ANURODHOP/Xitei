@@ -287,7 +287,9 @@ const ProductDetail = () => {
                   </>
                 )}
               </div>
-              <p className="text-xs text-slate-500 mt-1">Inclusive of all taxes &bull; Free standard delivery</p>
+              <p className="text-xs text-slate-500 mt-1">
+                Inclusive of all taxes &bull; Packed in ~{product.prep_time_minutes || 3} mins &bull; Est. 20–30 min local dispatch
+              </p>
 
               <div className="mt-3 flex items-center gap-3">
                 <span

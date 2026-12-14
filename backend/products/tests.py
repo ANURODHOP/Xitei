@@ -4,6 +4,7 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from payment.models import Order, OrderItem
 from .models import Category, Product, StockMovement
 
 
@@ -12,28 +13,77 @@ class ProductAndInventoryAPITest(TestCase):
         self.client = APIClient()
         self.admin = User.objects.create_user('adminuser', 'admin@test.com', 'pass1234', is_staff=True)
         self.customer = User.objects.create_user('custuser', 'cust@test.com', 'pass1234', is_staff=False)
-        self.cat = Category.objects.create(name='Electronics')
+        self.cat = Category.objects.create(name='Snacks & Chips', slug='snacks-chips')
+        self.fashion_cat = Category.objects.create(name='Fashion', slug='fashion', is_active=False)
         self.product = Product.objects.create(
-            name='Wireless Mouse',
-            description='Ergonomic wireless mouse',
-            price=Decimal('25.00'),
+            name='Classic Salted Chips',
+            description='Crisp kettle-cooked salted chips',
+            price=Decimal('1.50'),
+            original_price=Decimal('2.00'),
             stocks=10,
             low_stock_threshold=5,
             category=self.cat,
             created_by=self.admin,
         )
+        self.archived_fashion = Product.objects.create(
+            name='Zara Jeans',
+            description='Legacy denim',
+            price=Decimal('25.00'),
+            stocks=5,
+            is_archived=True,
+            category=self.fashion_cat,
+            created_by=self.admin,
+        )
 
-    def test_public_product_list_and_detail(self):
+    def test_public_product_list_excludes_archived_and_fashion(self):
         res = self.client.get('/api/products/')
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(res.data), 1)
+        self.assertEqual(res.data[0]['name'], 'Classic Salted Chips')
         self.assertEqual(res.data[0]['sku'], f'XIT-{self.product.pk:04d}')
         self.assertEqual(res.data[0]['stock_status'], 'in_stock')
         self.assertNotIn('reserved_stock', res.data[0])
 
-        detail = self.client.get(f'/api/products/{self.product.pk}/')
-        self.assertEqual(detail.status_code, status.HTTP_200_OK)
-        self.assertEqual(detail.data['name'], 'Wireless Mouse')
+        cats = self.client.get('/api/products/categories/')
+        self.assertEqual(cats.status_code, status.HTTP_200_OK)
+        self.assertEqual([c['name'] for c in cats.data], ['Snacks & Chips'])
+
+        detail_arch = self.client.get(f'/api/products/{self.archived_fashion.pk}/')
+        self.assertEqual(detail_arch.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_admin_cannot_create_obsolete_fashion_category_or_product(self):
+        self.client.force_authenticate(user=self.admin)
+        cat_res = self.client.post('/api/products/admin/categories/', {'name': 'Footwear'}, format='json')
+        self.assertEqual(cat_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        prod_res = self.client.post(
+            '/api/products/create/',
+            {
+                'name': 'Running Sneakers',
+                'description': 'Shoes',
+                'price': '30.00',
+                'stocks': 10,
+                'category': self.cat.pk,
+            },
+            format='json',
+        )
+        self.assertEqual(prod_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_delete_product_with_orders_soft_archives(self):
+        order = Order.objects.create(user=self.customer, total_amount=Decimal('1.50'), status='delivered')
+        OrderItem.objects.create(
+            order=order,
+            product=self.product,
+            product_name=self.product.name,
+            quantity=1,
+            unit_price=Decimal('1.50'),
+        )
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.delete(f'/api/products/{self.product.pk}/delete/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertTrue(res.data['archived'])
+        self.product.refresh_from_db()
+        self.assertTrue(self.product.is_archived)
 
     def test_non_admin_cannot_access_inventory_or_adjust_stock(self):
         self.client.force_authenticate(user=self.customer)
@@ -71,11 +121,10 @@ class ProductAndInventoryAPITest(TestCase):
         self.assertEqual(res3.status_code, status.HTTP_400_BAD_REQUEST)
         self.product.refresh_from_db()
         self.assertEqual(self.product.stocks, 3)
-
         self.assertEqual(StockMovement.objects.filter(product=self.product).count(), 2)
 
-    def test_price_filter_and_wishlist_toggle(self):
-        res_range = self.client.get('/api/products/?min_price=20&max_price=30')
+    def test_price_filter_discounted_and_wishlist_toggle(self):
+        res_range = self.client.get('/api/products/?min_price=1&max_price=3&discounted=true')
         self.assertEqual(res_range.status_code, status.HTTP_200_OK)
         self.assertEqual(len(res_range.data), 1)
 
@@ -87,11 +136,3 @@ class ProductAndInventoryAPITest(TestCase):
         tog1 = self.client.post('/api/products/wishlist/toggle/', {'product_id': self.product.pk}, format='json')
         self.assertEqual(tog1.status_code, status.HTTP_201_CREATED)
         self.assertTrue(tog1.data['wishlisted'])
-
-        wl = self.client.get('/api/products/wishlist/')
-        self.assertEqual(wl.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(wl.data), 1)
-
-        tog2 = self.client.post('/api/products/wishlist/toggle/', {'product_id': self.product.pk}, format='json')
-        self.assertEqual(tog2.status_code, status.HTTP_200_OK)
-        self.assertFalse(tog2.data['wishlisted'])

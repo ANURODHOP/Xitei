@@ -1,14 +1,14 @@
 from django.contrib import admin
-from .models import Category, Product, StockMovement
+from .models import Category, Product, StockMovement, WishlistItem
 
 
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ('name', 'sku', 'price', 'stocks', 'reserved_stock', 'low_stock_threshold', 'category', 'is_featured', 'updated_at')
+    list_display = ('name', 'sku', 'price', 'stocks', 'reserved_stock', 'low_stock_threshold', 'category', 'is_featured', 'is_archived', 'updated_at')
     search_fields = ('name', 'description', 'sku')
-    list_filter = ('category', 'is_featured', 'created_at')
+    list_filter = ('category', 'is_featured', 'is_archived', 'created_at')
     fieldsets = (
         (None, {
-            'fields': ('name', 'sku', 'description', 'price', 'original_price', 'stocks', 'reserved_stock', 'low_stock_threshold', 'category', 'image', 'is_featured')
+            'fields': ('name', 'sku', 'description', 'price', 'original_price', 'stocks', 'reserved_stock', 'low_stock_threshold', 'prep_time_minutes', 'category', 'image', 'is_featured', 'is_archived')
         }),
         ('Advanced', {
             'fields': ('created_by', 'created_at', 'updated_at'),
@@ -32,3 +32,4 @@ class StockMovementAdmin(admin.ModelAdmin):
 admin.site.register(Product, ProductAdmin)
 admin.site.register(Category)
 admin.site.register(StockMovement, StockMovementAdmin)
+admin.site.register(WishlistItem)

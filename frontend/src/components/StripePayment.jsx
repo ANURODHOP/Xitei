@@ -12,7 +12,7 @@ const STRIPE_PK =
 
 const stripePromise = loadStripe(STRIPE_PK);
 
-const PaymentForm = ({ onPaymentSuccess, onCloseCart, shipping }) => {
+const PaymentForm = ({ onPaymentSuccess, onCloseCart, shipping, addressId = null }) => {
   const { cart, setCart, refreshCart } = useCart();
   const stripe = useStripe();
   const elements = useElements();
@@ -64,6 +64,7 @@ const PaymentForm = ({ onPaymentSuccess, onCloseCart, shipping }) => {
           `${API_URL}/api/payment/confirm-payment/`,
           {
             payment_intent_id: result.paymentIntent.id,
+            address_id: addressId || undefined,
             shipping: shipping || {},
           },
           {
@@ -126,12 +127,13 @@ const PaymentForm = ({ onPaymentSuccess, onCloseCart, shipping }) => {
   );
 };
 
-const StripePayment = ({ onPaymentSuccess, onCloseCart, shipping }) => (
+const StripePayment = ({ onPaymentSuccess, onCloseCart, shipping, addressId = null }) => (
   <Elements stripe={stripePromise}>
     <PaymentForm
       onPaymentSuccess={onPaymentSuccess}
       onCloseCart={onCloseCart}
       shipping={shipping}
+      addressId={addressId}
     />
   </Elements>
 );

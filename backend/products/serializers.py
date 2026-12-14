@@ -7,7 +7,7 @@ class CategorySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Category
-        fields = ['id', 'name', 'product_count']
+        fields = ['id', 'name', 'slug', 'is_active', 'product_count']
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -29,6 +29,8 @@ class ProductSerializer(serializers.ModelSerializer):
             'stock_status',
             'sku',
             'is_featured',
+            'is_archived',
+            'prep_time_minutes',
             'category',
             'image',
             'created_at',
@@ -57,6 +59,8 @@ class AdminProductSerializer(serializers.ModelSerializer):
             'stock_status',
             'sku',
             'is_featured',
+            'is_archived',
+            'prep_time_minutes',
             'category',
             'image',
             'created_at',

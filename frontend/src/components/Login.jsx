@@ -25,8 +25,14 @@ const LoginForm = () => {
         emailOrUsername,
         password,
       });
-      await loginWithTokens(response.data.access, response.data.refresh);
-      navigate('/home');
+      const loggedUser = await loginWithTokens(response.data.access, response.data.refresh);
+      if (loggedUser?.is_delivery_person) {
+        navigate('/delivery');
+      } else if (loggedUser?.is_staff) {
+        navigate('/admin');
+      } else {
+        navigate('/home');
+      }
     } catch (err) {
       setError(err.response?.data?.error || 'Invalid credentials. Please try again.');
     } finally {

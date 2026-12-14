@@ -1,131 +1,112 @@
-import React, { Component, Suspense, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { ContactShadows, OrbitControls, useGLTF, useProgress } from '@react-three/drei';
-import * as THREE from 'three';
-import fastFoodModelUrl from '../assets/fast-foods-web.glb?url';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import fallbackBanner from '../assets/bg-junkFoods.png';
 
-class WebGLErrorBoundary extends Component {
-  constructor(props) {
-    super(props);
-    this.state = { hasError: false };
-  }
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-  render() {
-    if (this.state.hasError) {
-      return this.props.fallback;
-    }
-    return this.props.children;
-  }
-}
+const PlateCanvasInner = lazy(() => import('./PlateCanvasInner'));
 
-function AutoFittedPlate({ onLoaded }) {
-  const { scene } = useGLTF(fastFoodModelUrl);
-  const groupRef = useRef();
-  const [dragging, setDragging] = useState(false);
-
-  const normalizedScene = useMemo(() => {
-    const wrapper = new THREE.Group();
-    const clone = scene.clone(true);
-    // Cancel Sketchfab root +90deg X transform so the plate rests flat with food facing up (+Y)
-    clone.rotation.x = -Math.PI / 2;
-    wrapper.add(clone);
-    wrapper.updateMatrixWorld(true);
-
-    const box = new THREE.Box3().setFromObject(wrapper);
-    const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
-    box.getSize(size);
-    box.getCenter(center);
-
-    const maxDim = Math.max(size.x, size.y, size.z) || 1;
-    const scale = 2.7 / maxDim;
-
-    wrapper.scale.setScalar(scale);
-    wrapper.position.set(-center.x * scale, -center.y * scale + 0.05, -center.z * scale);
-    if (onLoaded) onLoaded();
-    return wrapper;
-  }, [scene, onLoaded]);
-
-  useFrame((_, delta) => {
-    if (!dragging && groupRef.current) {
-      groupRef.current.rotation.y += delta * 0.35;
-    }
-  });
-
-  return (
-    <group
-      ref={groupRef}
-      onPointerDown={() => setDragging(true)}
-      onPointerUp={() => setDragging(false)}
-      onPointerLeave={() => setDragging(false)}
-    >
-      <primitive object={normalizedScene} />
-    </group>
-  );
-}
-
-function LoaderOverlay() {
-  const { progress } = useProgress();
-  return (
-    <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-50/90 z-10 pointer-events-none">
-      <div className="w-8 h-8 border-2 border-gray-300 border-t-gray-900 rounded-full animate-spin mb-2" />
-      <p className="text-xs font-medium text-gray-500">
-        Loading 3D showcase{progress > 0 ? ` (${Math.round(progress)}%)` : '...'}
-      </p>
-    </div>
-  );
-}
-
+/**
+ * Lazy opt-in 3D snack platter viewer:
+ * - Never blocks initial landing page paint or fetches the 16 MB .glb automatically
+ * - Shows lightweight optimized image preview immediately
+ * - Loads 3D scene only when user chooses "Launch 3D View"
+ * - Falls back cleanly to static preview if loading exceeds 10s, WebGL fails, or reduced-motion is preferred
+ */
 const PlateViewer3D = () => {
-  const [ready, setReady] = useState(false);
+  const [activated, setActivated] = useState(false);
+  const [modelLoaded, setModelLoaded] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
 
-  const fallbackUI = (
-    <div className="w-full h-full flex flex-col items-center justify-center bg-gray-50 p-4 text-center">
+  const reducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  useEffect(() => {
+    if (!activated || modelLoaded) return undefined;
+    const timer = window.setTimeout(() => {
+      if (!modelLoaded) {
+        setTimedOut(true);
+        setActivated(false);
+      }
+    }, 10000);
+    return () => window.clearTimeout(timer);
+  }, [activated, modelLoaded]);
+
+  const staticPreview = (
+    <div className="w-full h-full relative bg-slate-100">
       <img
         src={fallbackBanner}
-        alt="Featured fresh food platter"
-        className="w-full h-full object-cover rounded-lg"
+        alt="Fresh snack platter showcase"
+        className="w-full h-full object-cover"
       />
+      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-900/20 to-transparent flex flex-col justify-between p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="px-2 py-0.5 rounded bg-white/95 text-slate-800 text-[10px] font-bold uppercase tracking-wide">
+            Fast-Food Showcase
+          </span>
+          {timedOut && (
+            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-semibold">
+              Standard view active
+            </span>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-xs text-white/95 font-medium leading-snug">
+            Interactive 3D view loads on demand to keep mobile browsing instant.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setTimedOut(false);
+              setModelLoaded(false);
+              setActivated(true);
+            }}
+            className="w-full py-2 px-3 rounded bg-amber-400 hover:bg-amber-500 text-slate-900 text-xs font-extrabold transition-colors cursor-pointer"
+          >
+            Launch Interactive 3D Platter
+          </button>
+        </div>
+      </div>
     </div>
   );
 
   return (
-    <div className="w-full max-w-[460px] min-w-0 aspect-square bg-gray-50 border border-gray-200 rounded-xl overflow-hidden relative">
-      <div className="absolute top-3 left-3 z-10 bg-white/90 border border-gray-200 rounded-md px-2.5 py-1 text-[11px] font-medium text-gray-700 pointer-events-none">
-        Interactive 3D Preview
-      </div>
-      <div className="absolute top-3 right-3 z-10 bg-white/90 border border-gray-200 rounded-md px-2.5 py-1 text-[11px] font-medium text-gray-500 pointer-events-none">
-        Drag to rotate
-      </div>
+    <div className="w-full max-w-[460px] min-w-0 aspect-square bg-slate-50 border border-slate-200 rounded-md overflow-hidden relative">
+      {!activated ? (
+        staticPreview
+      ) : (
+        <>
+          <div className="absolute top-2.5 left-2.5 z-20 bg-white/95 border border-slate-200 rounded px-2 py-1 text-[10px] font-bold text-slate-700 pointer-events-none">
+            {modelLoaded ? 'Drag to rotate 360°' : 'Loading 3D...'}
+          </div>
+          <button
+            type="button"
+            onClick={() => setActivated(false)}
+            className="absolute top-2.5 right-2.5 z-20 bg-white/95 hover:bg-white border border-slate-200 rounded px-2 py-1 text-[10px] font-bold text-slate-700 cursor-pointer"
+          >
+            Back to Preview
+          </button>
 
-      {!ready && <LoaderOverlay />}
-
-      <WebGLErrorBoundary fallback={fallbackUI}>
-        <Canvas
-          camera={{ position: [0, 2.2, 3.3], fov: 36, near: 0.1, far: 100 }}
-          dpr={[1, 2]}
-          gl={{ antialias: true, powerPreference: 'high-performance' }}
-          style={{ width: '100%', height: '100%', background: 'transparent' }}
-        >
-          <ambientLight intensity={1.25} />
-          <hemisphereLight args={['#ffffff', '#e5e7eb', 0.95]} />
-          <directionalLight position={[4, 6, 4]} intensity={1.7} />
-          <directionalLight position={[-4, 4, -3]} intensity={0.8} />
-          <Suspense fallback={null}>
-            <AutoFittedPlate onLoaded={() => setReady(true)} />
-            <ContactShadows position={[0, -0.45, 0]} opacity={0.25} scale={5} blur={2.2} far={3} />
-            <OrbitControls
-              enableZoom={false}
-              enablePan={false}
-              minPolarAngle={Math.PI / 6}
-              maxPolarAngle={Math.PI / 2.2}
+          <Suspense
+            fallback={
+              <div className="w-full h-full flex flex-col items-center justify-center bg-slate-50 text-center p-4">
+                <div className="w-7 h-7 border-2 border-slate-300 border-t-blue-700 rounded-full animate-spin mb-2" />
+                <p className="text-xs font-semibold text-slate-700">Initializing 3D engine...</p>
+              </div>
+            }
+          >
+            <PlateCanvasInner
+              fallbackUI={staticPreview}
+              reducedMotion={reducedMotion}
+              onLoaded={() => setModelLoaded(true)}
+              onWebGLError={() => {
+                setTimedOut(true);
+                setActivated(false);
+              }}
             />
           </Suspense>
-        </Canvas>
-      </WebGLErrorBoundary>
+        </>
+      )}
     </div>
   );
 };

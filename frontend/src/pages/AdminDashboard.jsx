@@ -4,6 +4,7 @@ import axios from 'axios';
 import { toast } from 'react-toastify';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import LeafletMap from '../components/LeafletMap';
 import { API_URL, formatPrice, getAuthHeaders, getImageUrl } from '../utils/api';
 
 const STOCK_BADGE = {
@@ -18,6 +19,13 @@ const STOCK_LABEL = {
   out_of_stock: 'Out of Stock',
 };
 
+const DRIVER_BADGE = {
+  available: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  assigned: 'bg-blue-50 text-blue-700 border-blue-200',
+  on_delivery: 'bg-orange-50 text-orange-800 border-orange-200',
+  inactive: 'bg-slate-100 text-slate-600 border-slate-200',
+};
+
 const EMPTY_PRODUCT_FORM = {
   name: '',
   description: '',
@@ -25,10 +33,21 @@ const EMPTY_PRODUCT_FORM = {
   original_price: '',
   stocks: '10',
   low_stock_threshold: '5',
-  category: '',
+  category: 'Snacks & Chips',
   sku: '',
   is_featured: false,
   image: null,
+};
+
+const EMPTY_DRIVER_FORM = {
+  full_name: '',
+  phone: '',
+  email: '',
+  username: '',
+  password: '',
+  vehicle_type: 'scooter',
+  vehicle_number: '',
+  is_active: true,
 };
 
 const AdminDashboard = () => {
@@ -38,11 +57,28 @@ const AdminDashboard = () => {
   const [dashboard, setDashboard] = useState(null);
   const [inventory, setInventory] = useState({ summary: {}, products: [], recent_movements: [] });
   const [orders, setOrders] = useState([]);
+  const [deliveryPersonnel, setDeliveryPersonnel] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [customers, setCustomers] = useState([]);
 
   const [invSearch, setInvSearch] = useState('');
   const [invStatus, setInvStatus] = useState('all');
   const [invSort, setInvSort] = useState('stock_asc');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
+  const [driverFilter, setDriverFilter] = useState('all');
+  const [selectedTrackingOrderId, setSelectedTrackingOrderId] = useState(null);
+
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [savingCategory, setSavingCategory] = useState(false);
+
+  const [driverModalOpen, setDriverModalOpen] = useState(false);
+  const [editingDriver, setEditingDriver] = useState(null);
+  const [driverForm, setDriverForm] = useState(EMPTY_DRIVER_FORM);
+  const [savingDriver, setSavingDriver] = useState(false);
+
+  const [assignModalOrder, setAssignModalOrder] = useState(null);
+  const [assignDriverId, setAssignDriverId] = useState('');
+  const [assigningDriver, setAssigningDriver] = useState(false);
 
   const [stockModalProduct, setStockModalProduct] = useState(null);
   const [stockMode, setStockMode] = useState('add');
@@ -59,7 +95,7 @@ const AdminDashboard = () => {
   const loadAllAdminData = useCallback(async () => {
     setLoading(true);
     try {
-      const [dashRes, invRes, ordRes] = await Promise.all([
+      const [dashRes, invRes, ordRes, drvRes, catRes, custRes] = await Promise.all([
         axios.get(`${API_URL}/api/payment/admin/dashboard/`, { headers: getAuthHeaders() }),
         axios.get(`${API_URL}/api/products/admin/inventory/`, {
           params: { search: invSearch, status: invStatus, sort: invSort },
@@ -69,10 +105,16 @@ const AdminDashboard = () => {
           params: { status: orderStatusFilter },
           headers: getAuthHeaders(),
         }),
+        axios.get(`${API_URL}/api/payment/admin/delivery-personnel/`, { headers: getAuthHeaders() }),
+        axios.get(`${API_URL}/api/products/admin/categories/`, { headers: getAuthHeaders() }),
+        axios.get(`${API_URL}/api/payment/admin/customers/`, { headers: getAuthHeaders() }),
       ]);
       setDashboard(dashRes.data);
       setInventory(invRes.data);
       setOrders(Array.isArray(ordRes.data) ? ordRes.data : []);
+      setDeliveryPersonnel(Array.isArray(drvRes.data) ? drvRes.data : []);
+      setCategories(Array.isArray(catRes.data) ? catRes.data : []);
+      setCustomers(Array.isArray(custRes.data) ? custRes.data : []);
     } catch (err) {
       toast.error(err.response?.data?.detail || err.response?.data?.error || 'Failed to load admin data.');
     } finally {
@@ -223,17 +265,155 @@ const AdminDashboard = () => {
     }
   };
 
+  const openCreateDriver = () => {
+    setEditingDriver(null);
+    setDriverForm(EMPTY_DRIVER_FORM);
+    setDriverModalOpen(true);
+  };
+
+  const openEditDriver = (drv) => {
+    setEditingDriver(drv);
+    setDriverForm({
+      full_name: drv.full_name || '',
+      phone: drv.phone || '',
+      email: drv.email || '',
+      username: drv.username || '',
+      password: '',
+      vehicle_type: drv.vehicle_type || 'scooter',
+      vehicle_number: drv.vehicle_number || '',
+      is_active: Boolean(drv.is_active),
+    });
+    setDriverModalOpen(true);
+  };
+
+  const handleDriverSubmit = async (e) => {
+    e.preventDefault();
+    setSavingDriver(true);
+    try {
+      if (editingDriver) {
+        const payload = {
+          full_name: driverForm.full_name,
+          phone: driverForm.phone,
+          email: driverForm.email,
+          vehicle_type: driverForm.vehicle_type,
+          vehicle_number: driverForm.vehicle_number,
+          is_active: driverForm.is_active,
+        };
+        if (driverForm.password.trim()) payload.password = driverForm.password.trim();
+        await axios.patch(`${API_URL}/api/payment/admin/delivery-personnel/${editingDriver.id}/`, payload, {
+          headers: getAuthHeaders(),
+        });
+        toast.success('Delivery partner updated.');
+      } else {
+        await axios.post(`${API_URL}/api/payment/admin/delivery-personnel/`, driverForm, {
+          headers: getAuthHeaders(),
+        });
+        toast.success('Delivery partner added.');
+      }
+      setDriverModalOpen(false);
+      await loadAllAdminData();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not save delivery partner.');
+    } finally {
+      setSavingDriver(false);
+    }
+  };
+
+  const handleToggleDriverActive = async (drv) => {
+    try {
+      await axios.patch(
+        `${API_URL}/api/payment/admin/delivery-personnel/${drv.id}/`,
+        { is_active: !drv.is_active },
+        { headers: getAuthHeaders() }
+      );
+      toast.success(`${drv.full_name} marked ${!drv.is_active ? 'active' : 'inactive'}.`);
+      await loadAllAdminData();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not toggle status.');
+    }
+  };
+
+  const openAssignModal = (ord) => {
+    setAssignModalOrder(ord);
+    setAssignDriverId(ord.delivery_person_detail?.id ? String(ord.delivery_person_detail.id) : '');
+  };
+
+  const handleAssignSubmit = async (e) => {
+    e.preventDefault();
+    if (!assignModalOrder || !assignDriverId) return;
+    setAssigningDriver(true);
+    try {
+      await axios.post(
+        `${API_URL}/api/payment/admin/orders/${assignModalOrder.id}/assign-delivery/`,
+        { delivery_person_id: Number(assignDriverId) },
+        { headers: getAuthHeaders() }
+      );
+      toast.success(`Delivery partner assigned to ${assignModalOrder.order_number}`);
+      setAssignModalOrder(null);
+      await loadAllAdminData();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to assign delivery person.');
+    } finally {
+      setAssigningDriver(false);
+    }
+  };
+
+  const handleCreateCategory = async (e) => {
+    e.preventDefault();
+    if (!newCategoryName.trim()) return;
+    setSavingCategory(true);
+    try {
+      await axios.post(
+        `${API_URL}/api/products/admin/categories/`,
+        { name: newCategoryName.trim() },
+        { headers: getAuthHeaders() }
+      );
+      toast.success('Category added.');
+      setNewCategoryName('');
+      await loadAllAdminData();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not add category.');
+    } finally {
+      setSavingCategory(false);
+    }
+  };
+
+  const handleToggleCategoryActive = async (cat) => {
+    try {
+      await axios.patch(
+        `${API_URL}/api/products/admin/categories/${cat.id}/`,
+        { is_active: !cat.is_active },
+        { headers: getAuthHeaders() }
+      );
+      toast.success(`Updated ${cat.name}`);
+      await loadAllAdminData();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not update category.');
+    }
+  };
+
   const stats = dashboard?.stats || {};
   const invSum = inventory?.summary || {};
   const statusDist = dashboard?.order_status_distribution || [];
   const maxDistCount = Math.max(1, ...statusDist.map((s) => s.count));
   const totalInvProducts = Math.max(1, invSum.total_products || 0);
+  const activeDeliveries = dashboard?.active_deliveries || [];
+  const selectedTrackOrder =
+    activeDeliveries.find((o) => o.id === selectedTrackingOrderId) || activeDeliveries[0] || null;
+  const visibleDrivers =
+    driverFilter === 'all'
+      ? deliveryPersonnel
+      : deliveryPersonnel.filter((d) => d.availability_status === driverFilter);
 
   const navItems = [
     { id: 'overview', label: 'Dashboard Overview' },
+    { id: 'orders', label: 'Orders & Dispatch' },
+    { id: 'delivery', label: 'Delivery Management' },
+    { id: 'tracking', label: 'Live Delivery Tracking' },
     { id: 'inventory', label: 'Inventory & Stock' },
     { id: 'products', label: 'Catalog Products' },
-    { id: 'orders', label: 'Customer Orders' },
+    { id: 'categories', label: 'Aisles & Categories' },
+    { id: 'customers', label: 'Customers' },
   ];
 
   return (
@@ -310,32 +490,52 @@ const AdminDashboard = () => {
                 {/* ══════════ OVERVIEW ══════════ */}
                 {tab === 'overview' && (
                   <div className="space-y-5">
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
                       <div className="bg-white border border-slate-200 border-l-4 border-l-blue-700 rounded-md p-4 shadow-xs">
                         <p className="text-xs font-semibold text-slate-500">Total Revenue</p>
-                        <p className="text-2xl font-extrabold text-slate-900 mt-1">
+                        <p className="text-xl font-extrabold text-slate-900 mt-1">
                           {formatPrice(stats.total_revenue || 0)}
                         </p>
                       </div>
-                      <div className="bg-white border border-slate-200 border-l-4 border-l-emerald-600 rounded-md p-4 shadow-xs">
-                        <p className="text-xs font-semibold text-slate-500">Total Orders</p>
-                        <p className="text-2xl font-extrabold text-slate-900 mt-1">{stats.total_orders ?? 0}</p>
-                      </div>
-                      <div className="bg-white border border-slate-200 border-l-4 border-l-indigo-600 rounded-md p-4 shadow-xs">
-                        <p className="text-xs font-semibold text-slate-500">Catalog Products</p>
-                        <p className="text-2xl font-extrabold text-slate-900 mt-1">{stats.total_products ?? 0}</p>
-                      </div>
                       <div className="bg-white border border-slate-200 border-l-4 border-l-slate-700 rounded-md p-4 shadow-xs">
-                        <p className="text-xs font-semibold text-slate-500">Customers</p>
-                        <p className="text-2xl font-extrabold text-slate-900 mt-1">{stats.total_customers ?? 0}</p>
+                        <p className="text-xs font-semibold text-slate-500">Total Orders</p>
+                        <p className="text-xl font-extrabold text-slate-900 mt-1">{stats.total_orders ?? 0}</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Pending: {stats.pending_orders ?? 0} &bull; Prep: {stats.processing_orders ?? 0}
+                        </p>
+                      </div>
+                      <div className="bg-white border border-slate-200 border-l-4 border-l-orange-500 rounded-md p-4 shadow-xs">
+                        <p className="text-xs font-semibold text-slate-500">Out for Delivery</p>
+                        <p className="text-xl font-extrabold text-slate-900 mt-1">
+                          {stats.out_for_delivery_orders ?? 0}
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Completed: {stats.completed_orders ?? 0}
+                        </p>
+                      </div>
+                      <div className="bg-white border border-slate-200 border-l-4 border-l-emerald-600 rounded-md p-4 shadow-xs">
+                        <p className="text-xs font-semibold text-slate-500">Delivery Fleet</p>
+                        <p className="text-xl font-extrabold text-emerald-700 mt-1">
+                          {stats.available_delivery_personnel ?? 0}{' '}
+                          <span className="text-xs font-normal text-slate-500">
+                            / {stats.total_delivery_personnel ?? 0} avail
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Customers: {stats.total_customers ?? 0}
+                        </p>
                       </div>
                       <div className="bg-white border border-amber-200 border-l-4 border-l-amber-500 rounded-md p-4 shadow-xs">
-                        <p className="text-xs font-semibold text-amber-700">Low Stock Items</p>
-                        <p className="text-2xl font-extrabold text-amber-800 mt-1">{stats.low_stock_count ?? 0}</p>
-                      </div>
-                      <div className="bg-white border border-red-200 border-l-4 border-l-red-600 rounded-md p-4 shadow-xs">
-                        <p className="text-xs font-semibold text-red-700">Out of Stock</p>
-                        <p className="text-2xl font-extrabold text-red-700 mt-1">{stats.out_of_stock_count ?? 0}</p>
+                        <p className="text-xs font-semibold text-amber-700">Stock Alerts</p>
+                        <p className="text-xl font-extrabold text-amber-800 mt-1">
+                          {stats.low_stock_count ?? 0}{' '}
+                          <span className="text-xs font-bold text-red-700">
+                            ({stats.out_of_stock_count ?? 0} out)
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Active SKUs: {stats.total_products ?? 0}
+                        </p>
                       </div>
                     </div>
 
@@ -774,42 +974,63 @@ const AdminDashboard = () => {
                         <table className="w-full text-sm text-left">
                           <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
                             <tr>
-                              <th className="px-5 py-3">Order #</th>
-                              <th className="px-5 py-3">Customer</th>
-                              <th className="px-5 py-3">Items</th>
-                              <th className="px-5 py-3">Total</th>
-                              <th className="px-5 py-3">Date</th>
-                              <th className="px-5 py-3">Status</th>
+                              <th className="px-4 py-3">Order #</th>
+                              <th className="px-4 py-3">Customer &amp; Address</th>
+                              <th className="px-4 py-3">Items</th>
+                              <th className="px-4 py-3">Total</th>
+                              <th className="px-4 py-3">Delivery Rider</th>
+                              <th className="px-4 py-3">Order Status</th>
+                              <th className="px-4 py-3 text-right">Actions</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
                             {orders.length === 0 ? (
                               <tr>
-                                <td colSpan={6} className="px-5 py-8 text-center text-slate-500">
+                                <td colSpan={7} className="px-5 py-8 text-center text-slate-500">
                                   No matching orders found.
                                 </td>
                               </tr>
                             ) : (
                               orders.map((ord) => (
                                 <tr key={ord.id}>
-                                  <td className="px-5 py-3 font-mono font-bold text-blue-700">{ord.order_number}</td>
-                                  <td className="px-5 py-3">
-                                    <p className="font-semibold text-slate-900">{ord.customer_username}</p>
-                                    <p className="text-xs text-slate-500">{ord.customer_email}</p>
+                                  <td className="px-4 py-3">
+                                    <p className="font-mono font-bold text-blue-700">{ord.order_number}</p>
+                                    <p className="text-[11px] text-slate-400">
+                                      {new Date(ord.created_at).toLocaleDateString()}
+                                    </p>
                                   </td>
-                                  <td className="px-5 py-3 text-xs text-slate-600">
+                                  <td className="px-4 py-3 max-w-[220px]">
+                                    <p className="font-semibold text-slate-900">{ord.customer_username}</p>
+                                    <p className="text-xs text-slate-500 truncate">
+                                      {ord.shipping_address || ord.customer_email}
+                                    </p>
+                                  </td>
+                                  <td className="px-4 py-3 text-xs text-slate-600 max-w-[180px]">
                                     {(ord.items || []).map((i) => `${i.product_name} x${i.quantity}`).join(', ')}
                                   </td>
-                                  <td className="px-5 py-3 font-bold">{formatPrice(ord.total_amount)}</td>
-                                  <td className="px-5 py-3 text-xs text-slate-500">
-                                    {new Date(ord.created_at).toLocaleString()}
+                                  <td className="px-4 py-3 font-bold whitespace-nowrap">
+                                    {formatPrice(ord.total_amount)}
                                   </td>
-                                  <td className="px-5 py-3">
+                                  <td className="px-4 py-3">
+                                    {ord.delivery_person_detail ? (
+                                      <div>
+                                        <p className="text-xs font-bold text-slate-900">
+                                          {ord.delivery_person_detail.full_name}
+                                        </p>
+                                        <span className="text-[11px] font-semibold text-emerald-700 capitalize">
+                                          {ord.delivery_status.replace('_', ' ')}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <span className="text-xs text-slate-400">Unassigned</span>
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-3">
                                     <select
                                       value={ord.status}
                                       disabled={ord.status === 'cancelled'}
                                       onChange={(e) => handleOrderStatusChange(ord.id, e.target.value)}
-                                      className="px-2.5 py-1 text-xs border border-slate-300 rounded bg-white disabled:bg-slate-100"
+                                      className="px-2 py-1 text-xs border border-slate-300 rounded bg-white disabled:bg-slate-100"
                                     >
                                       <option value="pending">Pending</option>
                                       <option value="processing">Processing</option>
@@ -818,12 +1039,345 @@ const AdminDashboard = () => {
                                       <option value="cancelled">Cancelled (Restore Stock)</option>
                                     </select>
                                   </td>
+                                  <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                                    {ord.status !== 'cancelled' && ord.status !== 'delivered' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openAssignModal(ord)}
+                                        className="px-2.5 py-1 text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white rounded cursor-pointer"
+                                      >
+                                        {ord.delivery_person_detail ? 'Reassign' : 'Assign Rider'}
+                                      </button>
+                                    )}
+                                    <Link
+                                      to={`/orders/${ord.id}/track`}
+                                      className="px-2.5 py-1 text-xs font-bold border border-slate-300 text-slate-700 hover:bg-slate-50 rounded"
+                                    >
+                                      Map
+                                    </Link>
+                                  </td>
                                 </tr>
                               ))
                             )}
                           </tbody>
                         </table>
                       </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ══════════ DELIVERY MANAGEMENT TAB ══════════ */}
+                {tab === 'delivery' && (
+                  <div className="space-y-4">
+                    <div className="bg-white border border-slate-200 rounded-md p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-slate-800 mr-2">Fleet Filter:</span>
+                        {['all', 'available', 'assigned', 'on_delivery', 'inactive'].map((st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => setDriverFilter(st)}
+                            className={`px-3 py-1 rounded text-xs font-bold capitalize cursor-pointer ${
+                              driverFilter === st
+                                ? 'bg-blue-700 text-white'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            }`}
+                          >
+                            {st.replace('_', ' ')}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={openCreateDriver}
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded cursor-pointer"
+                      >
+                        + Add Delivery Person
+                      </button>
+                    </div>
+
+                    <div className="bg-white border border-slate-200 rounded-md overflow-hidden shadow-xs">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm text-left">
+                          <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+                            <tr>
+                              <th className="px-5 py-3">Rider</th>
+                              <th className="px-5 py-3">Contact</th>
+                              <th className="px-5 py-3">Vehicle</th>
+                              <th className="px-5 py-3">Availability</th>
+                              <th className="px-5 py-3">Active Orders</th>
+                              <th className="px-5 py-3 text-right">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {visibleDrivers.length === 0 ? (
+                              <tr>
+                                <td colSpan={6} className="px-5 py-8 text-center text-slate-500">
+                                  No delivery personnel found for this filter.
+                                </td>
+                              </tr>
+                            ) : (
+                              visibleDrivers.map((d) => (
+                                <tr key={d.id}>
+                                  <td className="px-5 py-3">
+                                    <p className="font-bold text-slate-900">{d.full_name}</p>
+                                    <p className="text-xs text-slate-400 font-mono">@{d.username}</p>
+                                  </td>
+                                  <td className="px-5 py-3 text-xs text-slate-700">
+                                    <p>{d.phone}</p>
+                                    <p className="text-slate-400">{d.email}</p>
+                                  </td>
+                                  <td className="px-5 py-3 text-xs capitalize">
+                                    <p className="font-semibold text-slate-800">{d.vehicle_type}</p>
+                                    <p className="text-slate-400 font-mono">{d.vehicle_number || '—'}</p>
+                                  </td>
+                                  <td className="px-5 py-3">
+                                    <span
+                                      className={`px-2 py-0.5 text-xs font-bold border rounded capitalize ${
+                                        DRIVER_BADGE[d.availability_status] || DRIVER_BADGE.inactive
+                                      }`}
+                                    >
+                                      {d.availability_status.replace('_', ' ')}
+                                    </span>
+                                  </td>
+                                  <td className="px-5 py-3 font-bold">{d.active_order_count ?? 0}</td>
+                                  <td className="px-5 py-3 text-right space-x-2 whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditDriver(d)}
+                                      className="px-2.5 py-1 text-xs font-bold border border-blue-700 text-blue-700 rounded hover:bg-blue-50 cursor-pointer"
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleDriverActive(d)}
+                                      className={`px-2.5 py-1 text-xs font-bold border rounded cursor-pointer ${
+                                        d.is_active
+                                          ? 'border-red-200 text-red-700 hover:bg-red-50'
+                                          : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                                      }`}
+                                    >
+                                      {d.is_active ? 'Deactivate' : 'Activate'}
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ══════════ LIVE DELIVERY TRACKING TAB ══════════ */}
+                {tab === 'tracking' && (
+                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+                    <div className="xl:col-span-5 bg-white border border-slate-200 rounded-md overflow-hidden shadow-xs">
+                      <div className="px-4 py-3 bg-slate-50 border-b border-slate-200">
+                        <h2 className="text-sm font-extrabold text-slate-900">
+                          Active Dispatches ({activeDeliveries.length})
+                        </h2>
+                      </div>
+                      {activeDeliveries.length === 0 ? (
+                        <p className="p-6 text-center text-xs text-slate-500">
+                          No orders currently out for delivery. Assign a rider under Orders &amp; Dispatch.
+                        </p>
+                      ) : (
+                        <div className="divide-y divide-slate-100">
+                          {activeDeliveries.map((ord) => {
+                            const active = selectedTrackOrder?.id === ord.id;
+                            return (
+                              <button
+                                key={ord.id}
+                                type="button"
+                                onClick={() => setSelectedTrackingOrderId(ord.id)}
+                                className={`w-full text-left p-4 transition-colors cursor-pointer ${
+                                  active ? 'bg-blue-50' : 'hover:bg-slate-50'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-mono text-xs font-extrabold text-blue-700">
+                                    {ord.order_number}
+                                  </span>
+                                  <span className="text-[11px] font-bold capitalize text-orange-700">
+                                    {ord.delivery_status.replace('_', ' ')}
+                                  </span>
+                                </div>
+                                <p className="text-xs font-semibold text-slate-900 mt-1">
+                                  Rider: {ord.delivery_person_detail?.full_name || 'Unassigned'}
+                                </p>
+                                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                  {ord.shipping_address}
+                                </p>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="xl:col-span-7 bg-white border border-slate-200 rounded-md p-4 shadow-xs space-y-3">
+                      {selectedTrackOrder ? (
+                        <>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <h3 className="text-sm font-extrabold text-slate-900">
+                                Live Pin View • {selectedTrackOrder.order_number}
+                              </h3>
+                              <p className="text-xs text-slate-500">
+                                {selectedTrackOrder.eta?.label} &bull; {selectedTrackOrder.eta?.note}
+                              </p>
+                            </div>
+                            <Link
+                              to={`/orders/${selectedTrackOrder.id}/track`}
+                              className="px-3 py-1.5 bg-blue-700 text-white text-xs font-bold rounded"
+                            >
+                              Full Tracking View &rarr;
+                            </Link>
+                          </div>
+                          <LeafletMap
+                            heightClass="h-80"
+                            center={[
+                              selectedTrackOrder.delivery_lat || 27.7172,
+                              selectedTrackOrder.delivery_lng || 85.324,
+                            ]}
+                            destination={
+                              selectedTrackOrder.delivery_lat != null
+                                ? {
+                                    lat: selectedTrackOrder.delivery_lat,
+                                    lng: selectedTrackOrder.delivery_lng,
+                                    label: selectedTrackOrder.customer_username,
+                                  }
+                                : null
+                            }
+                            driverPosition={
+                              selectedTrackOrder.delivery_person_detail?.current_lat != null
+                                ? {
+                                    lat: selectedTrackOrder.delivery_person_detail.current_lat,
+                                    lng: selectedTrackOrder.delivery_person_detail.current_lng,
+                                    label: selectedTrackOrder.delivery_person_detail.full_name,
+                                  }
+                                : null
+                            }
+                          />
+                        </>
+                      ) : (
+                        <div className="h-64 flex items-center justify-center text-xs text-slate-400">
+                          Select an active delivery to view live map pins.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* ══════════ CATEGORIES TAB ══════════ */}
+                {tab === 'categories' && (
+                  <div className="space-y-4">
+                    <form
+                      onSubmit={handleCreateCategory}
+                      className="bg-white border border-slate-200 rounded-md p-4 flex flex-wrap items-center gap-3 shadow-xs"
+                    >
+                      <input
+                        type="text"
+                        required
+                        value={newCategoryName}
+                        onChange={(e) => setNewCategoryName(e.target.value)}
+                        placeholder="Add new quick-commerce aisle (e.g. Bakery & Dairy)..."
+                        className="flex-1 min-w-[220px] px-3 py-2 text-sm border border-slate-300 rounded"
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingCategory}
+                        className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded cursor-pointer"
+                      >
+                        {savingCategory ? 'Adding...' : '+ Add Category'}
+                      </button>
+                      <span className="text-[11px] text-slate-500">
+                        Obsolete fashion/footwear categories are automatically blocked.
+                      </span>
+                    </form>
+
+                    <div className="bg-white border border-slate-200 rounded-md overflow-hidden shadow-xs">
+                      <table className="w-full text-sm text-left">
+                        <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+                          <tr>
+                            <th className="px-5 py-3">Aisle Name</th>
+                            <th className="px-5 py-3">Slug</th>
+                            <th className="px-5 py-3">Active Products</th>
+                            <th className="px-5 py-3 text-right">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {categories.map((cat) => (
+                            <tr key={cat.id}>
+                              <td className="px-5 py-3 font-bold text-slate-900">{cat.name}</td>
+                              <td className="px-5 py-3 text-xs font-mono text-slate-500">{cat.slug || '—'}</td>
+                              <td className="px-5 py-3 font-semibold">{cat.product_count ?? 0}</td>
+                              <td className="px-5 py-3 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleCategoryActive(cat)}
+                                  className={`px-3 py-1 text-xs font-bold rounded border cursor-pointer ${
+                                    cat.is_active
+                                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                      : 'bg-slate-100 border-slate-200 text-slate-500'
+                                  }`}
+                                >
+                                  {cat.is_active ? 'Active' : 'Inactive'}
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {/* ══════════ CUSTOMERS TAB ══════════ */}
+                {tab === 'customers' && (
+                  <div className="bg-white border border-slate-200 rounded-md overflow-hidden shadow-xs">
+                    <div className="px-5 py-4 border-b border-slate-200">
+                      <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-800">
+                        Registered Customers ({customers.length})
+                      </h2>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm text-left">
+                        <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+                          <tr>
+                            <th className="px-5 py-3">Customer</th>
+                            <th className="px-5 py-3">Email</th>
+                            <th className="px-5 py-3">Saved Addresses</th>
+                            <th className="px-5 py-3">Orders</th>
+                            <th className="px-5 py-3">Total Spent</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {customers.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="px-5 py-8 text-center text-slate-500">
+                                No customer accounts found.
+                              </td>
+                            </tr>
+                          ) : (
+                            customers.map((c) => (
+                              <tr key={c.id}>
+                                <td className="px-5 py-3">
+                                  <p className="font-bold text-slate-900">{c.full_name}</p>
+                                  <p className="text-xs text-slate-400 font-mono">@{c.username}</p>
+                                </td>
+                                <td className="px-5 py-3 text-xs text-slate-600">{c.email || '—'}</td>
+                                <td className="px-5 py-3 font-semibold">{c.address_count}</td>
+                                <td className="px-5 py-3 font-semibold">{c.order_count}</td>
+                                <td className="px-5 py-3 font-bold">{formatPrice(c.total_spent)}</td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 )}
@@ -932,15 +1486,22 @@ const AdminDashboard = () => {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Category</label>
-                  <input
-                    type="text"
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Aisle / Category</label>
+                  <select
                     required
                     value={productForm.category}
                     onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
-                    placeholder="Snacks, Shoes, Fashion..."
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded"
-                  />
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded bg-white"
+                  >
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.name}>
+                        {c.name}
+                      </option>
+                    ))}
+                    {!categories.some((c) => c.name === productForm.category) && productForm.category && (
+                      <option value={productForm.category}>{productForm.category}</option>
+                    )}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">SKU (optional)</label>
@@ -1045,6 +1606,198 @@ const AdminDashboard = () => {
                   className="px-4 py-2 text-sm font-bold bg-blue-700 text-white rounded hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
                 >
                   {savingProduct ? 'Saving...' : editingProduct ? 'Save Changes' : 'Create Product'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delivery Person Create / Edit Modal */}
+      {driverModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-slate-200 rounded-md max-w-md w-full p-6 my-8 shadow-xl">
+            <h3 className="text-lg font-extrabold text-slate-900">
+              {editingDriver ? `Edit Rider: ${editingDriver.full_name}` : 'Add Delivery Person'}
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Riders sign in using their username &amp; password at /login and get routed to /delivery.
+            </p>
+
+            <form onSubmit={handleDriverSubmit} className="mt-4 space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={driverForm.full_name}
+                  onChange={(e) => setDriverForm({ ...driverForm, full_name: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Phone *</label>
+                  <input
+                    type="text"
+                    required
+                    value={driverForm.phone}
+                    onChange={(e) => setDriverForm({ ...driverForm, phone: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+                  <input
+                    type="email"
+                    value={driverForm.email}
+                    onChange={(e) => setDriverForm({ ...driverForm, email: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded"
+                  />
+                </div>
+              </div>
+              {!editingDriver && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Login Username *</label>
+                  <input
+                    type="text"
+                    required
+                    value={driverForm.username}
+                    onChange={(e) => setDriverForm({ ...driverForm, username: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded"
+                  />
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {editingDriver ? 'Reset Password (optional)' : 'Login Password *'}
+                </label>
+                <input
+                  type="password"
+                  required={!editingDriver}
+                  value={driverForm.password}
+                  onChange={(e) => setDriverForm({ ...driverForm, password: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Vehicle Type</label>
+                  <select
+                    value={driverForm.vehicle_type}
+                    onChange={(e) => setDriverForm({ ...driverForm, vehicle_type: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded bg-white"
+                  >
+                    <option value="scooter">Scooter</option>
+                    <option value="bike">Motorbike</option>
+                    <option value="bicycle">Bicycle / E-Bike</option>
+                    <option value="ev">EV Van</option>
+                    <option value="van">Delivery Van</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Vehicle Reg. #</label>
+                  <input
+                    type="text"
+                    value={driverForm.vehicle_number}
+                    onChange={(e) => setDriverForm({ ...driverForm, vehicle_number: e.target.value })}
+                    placeholder="BA-12-PA-1234"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded"
+                  />
+                </div>
+              </div>
+              <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={driverForm.is_active}
+                  onChange={(e) => setDriverForm({ ...driverForm, is_active: e.target.checked })}
+                  className="h-4 w-4 rounded border-slate-300"
+                />
+                <span>Active account</span>
+              </label>
+
+              <div className="flex justify-end gap-2 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setDriverModalOpen(false)}
+                  className="px-4 py-2 text-sm border border-slate-300 rounded hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingDriver}
+                  className="px-4 py-2 text-sm font-bold bg-emerald-600 text-white rounded hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                >
+                  {savingDriver ? 'Saving...' : editingDriver ? 'Save Rider' : 'Create Rider'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Assign Delivery Person Modal */}
+      {assignModalOrder && (
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-md max-w-md w-full p-6 shadow-xl">
+            <h3 className="text-lg font-extrabold text-slate-900">
+              Assign Delivery Partner • {assignModalOrder.order_number}
+            </h3>
+            <div className="mt-2 p-3 bg-slate-50 border border-slate-200 rounded text-xs space-y-1">
+              <p>
+                <strong>Customer:</strong> {assignModalOrder.customer_username}
+              </p>
+              <p>
+                <strong>Destination:</strong> {assignModalOrder.shipping_address || 'See order details'}
+              </p>
+              <p>
+                <strong>Total:</strong> {formatPrice(assignModalOrder.total_amount)}
+              </p>
+            </div>
+
+            <form onSubmit={handleAssignSubmit} className="mt-4 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Select Available Delivery Partner
+                </label>
+                <select
+                  required
+                  value={assignDriverId}
+                  onChange={(e) => setAssignDriverId(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded bg-white"
+                >
+                  <option value="">-- Choose a rider --</option>
+                  {deliveryPersonnel.map((d) => {
+                    const isCurrent = assignModalOrder.delivery_person_detail?.id === d.id;
+                    const eligible = d.is_active && (d.availability_status === 'available' || isCurrent);
+                    return (
+                      <option key={d.id} value={d.id} disabled={!eligible}>
+                        {d.full_name} ({d.vehicle_type}) — {d.availability_status.replace('_', ' ')}
+                        {!d.is_active ? ' [Inactive]' : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Only active, available riders can accept new assignments.
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAssignModalOrder(null)}
+                  className="px-4 py-2 text-sm border border-slate-300 rounded hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={assigningDriver || !assignDriverId}
+                  className="px-4 py-2 text-sm font-bold bg-blue-700 text-white rounded hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
+                >
+                  {assigningDriver ? 'Assigning...' : 'Confirm Assignment'}
                 </button>
               </div>
             </form>

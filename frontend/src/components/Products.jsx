@@ -11,9 +11,9 @@ const PAGE_SIZE = 12;
 
 const PRICE_PRESETS = [
   { label: 'All Prices', min: '', max: '' },
-  { label: 'Under $5', min: '', max: '5' },
-  { label: '$5 – $50', min: '5', max: '50' },
-  { label: '$50 & Above', min: '50', max: '' },
+  { label: 'Under $1.00', min: '', max: '1' },
+  { label: '$1.00 – $3.00', min: '1', max: '3' },
+  { label: '$3.00 & Above', min: '3', max: '' },
 ];
 
 const Products = () => {
@@ -30,6 +30,7 @@ const Products = () => {
   const selectedCategory = searchParams.get('category') || 'All';
   const sortBy = searchParams.get('sort') || 'featured';
   const inStockOnly = searchParams.get('in_stock') === 'true';
+  const discountedOnly = searchParams.get('discounted') === 'true';
   const minPrice = searchParams.get('min_price') || '';
   const maxPrice = searchParams.get('max_price') || '';
 
@@ -59,6 +60,7 @@ const Products = () => {
         if (selectedCategory && selectedCategory !== 'All') params.category = selectedCategory;
         if (sortBy) params.sort = sortBy;
         if (inStockOnly) params.in_stock = 'true';
+        if (discountedOnly) params.discounted = 'true';
         if (minPrice !== '') params.min_price = minPrice;
         if (maxPrice !== '') params.max_price = maxPrice;
 
@@ -78,7 +80,7 @@ const Products = () => {
     return () => {
       active = false;
     };
-  }, [searchTerm, selectedCategory, sortBy, inStockOnly, minPrice, maxPrice]);
+  }, [searchTerm, selectedCategory, sortBy, inStockOnly, discountedOnly, minPrice, maxPrice]);
 
   const updateParam = (updates) => {
     const next = new URLSearchParams(searchParams);
@@ -106,7 +108,7 @@ const Products = () => {
   const totalPages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
   const paginatedProducts = products.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const hasActiveFilters = Boolean(
-    searchTerm || selectedCategory !== 'All' || inStockOnly || minPrice !== '' || maxPrice !== ''
+    searchTerm || selectedCategory !== 'All' || inStockOnly || discountedOnly || minPrice !== '' || maxPrice !== ''
   );
 
   const filterSidebarContent = (
@@ -208,9 +210,9 @@ const Products = () => {
       </div>
 
       {/* Availability */}
-      <div className="pt-4 border-t border-slate-200">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2.5">Availability</h3>
-        <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+      <div className="pt-4 border-t border-slate-200 space-y-2.5">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">Availability &amp; Deals</h3>
+        <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
           <input
             type="checkbox"
             checked={inStockOnly}
@@ -218,6 +220,15 @@ const Products = () => {
             className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-700"
           />
           <span>Exclude Out of Stock</span>
+        </label>
+        <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={discountedOnly}
+            onChange={(e) => updateParam({ discounted: e.target.checked })}
+            className="h-4 w-4 rounded border-slate-300 text-orange-600 focus:ring-orange-600"
+          />
+          <span>Special Offers Only</span>
         </label>
       </div>
     </div>

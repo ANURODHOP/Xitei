@@ -6,13 +6,14 @@ const ProtectedRoute = ({
   authenticatedComponent: AuthComponent,
   unauthenticatedComponent: UnauthComponent,
   requireAdmin = false,
+  requireDelivery = false,
   children,
 }) => {
-  const { isAuthenticated, isAdmin, authLoading } = useAuth();
+  const { isAuthenticated, isAdmin, isDeliveryPerson, authLoading } = useAuth();
 
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 text-sm text-gray-500">
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500">
         Loading...
       </div>
     );
@@ -27,6 +28,10 @@ const ProtectedRoute = ({
   }
 
   if (requireAdmin && !isAdmin) {
+    return <Navigate to="/home" replace />;
+  }
+
+  if (requireDelivery && !isDeliveryPerson) {
     return <Navigate to="/home" replace />;
   }
 
