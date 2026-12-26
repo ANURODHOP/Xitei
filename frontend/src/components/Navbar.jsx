@@ -81,8 +81,8 @@ const Navbar = ({ searchTerm, onSearchChange, onOpenCart }) => {
   return (
     <>
       <header className="sticky top-0 z-40 shadow-sm">
-        {/* Top Express Strip */}
-        <div className="bg-slate-900 text-slate-200 text-[11px] sm:text-xs py-1.5 px-4 border-b border-slate-800">
+        {/* Top Express Strip (desktop/tablet) */}
+        <div className="hidden sm:block bg-slate-900 text-slate-200 text-xs py-1.5 px-4 border-b border-slate-800">
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
             <p className="truncate font-medium">
               Est. 20–30 min neighborhood delivery &bull; Verified live shelf stock &bull; Stripe-secured checkout
@@ -107,7 +107,7 @@ const Navbar = ({ searchTerm, onSearchChange, onOpenCart }) => {
 
         {/* Main Quick-Commerce Navigation Bar */}
         <div className="bg-blue-700 text-white">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2.5 sm:gap-4">
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2.5 sm:gap-4">
             {/* Brand + Location Selector */}
             <div className="flex items-center gap-2.5 sm:gap-4 min-w-0 shrink-0">
               <Link to="/" className="flex items-center gap-2 shrink-0">
@@ -140,29 +140,29 @@ const Navbar = ({ searchTerm, onSearchChange, onOpenCart }) => {
             </div>
 
             {/* Desktop Search Bar */}
-            <form onSubmit={handleSearchSubmit} className="hidden md:flex flex-1 max-w-xl">
-              <div className="flex w-full bg-white rounded-md overflow-hidden shadow-xs border border-blue-800/30 focus-within:ring-2 focus-within:ring-amber-400">
-                <select
-                  value={searchCat}
-                  onChange={(e) => setSearchCat(e.target.value)}
-                  aria-label="Search category"
-                  className="bg-slate-100 text-slate-700 text-xs font-medium px-2.5 border-r border-slate-200 focus:outline-none cursor-pointer max-w-[140px]"
-                >
-                  <option value="All">All Aisles</option>
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.name}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  value={currentQuery}
-                  onChange={handleSearchInput}
-                  placeholder="Search snacks, chocolates, drinks, noodles, stationery..."
-                  aria-label="Search products"
-                  className="flex-1 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
-                />
+          <form onSubmit={handleSearchSubmit} className="hidden md:flex flex-1 max-w-xl">
+            <div className="flex w-full bg-white rounded-lg overflow-hidden shadow-xs border border-blue-800/30 focus-within:ring-2 focus-within:ring-amber-400">
+              <select
+                value={searchCat}
+                onChange={(e) => setSearchCat(e.target.value)}
+                aria-label="Search category"
+                className="bg-slate-100 text-slate-700 text-xs font-medium px-2.5 border-r border-slate-200 focus:outline-none cursor-pointer max-w-[140px]"
+              >
+                <option value="All">All Aisles</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.name}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={currentQuery}
+                onChange={handleSearchInput}
+                placeholder="Search chips, juice, bread, noodles, stationery..."
+                aria-label="Search products"
+                className="flex-1 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
+              />
                 <button
                   type="submit"
                   aria-label="Submit search"
@@ -290,27 +290,27 @@ const Navbar = ({ searchTerm, onSearchChange, onOpenCart }) => {
           </div>
 
           {/* Mobile Location + Search Bar */}
-          <div className="md:hidden px-4 pb-3 space-y-2">
+          <div className="md:hidden px-3 pb-2.5 space-y-1.5">
             <button
               type="button"
               onClick={() => setLocationModalOpen(true)}
-              className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded bg-blue-800/80 text-left text-xs cursor-pointer"
+              className="w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded-md bg-blue-800/80 text-left text-[11px] cursor-pointer"
             >
-              <span className="truncate font-semibold text-white">Deliver to: {displayAreaLabel}</span>
+              <span className="truncate font-semibold text-white">Deliver in ~20–30m &bull; {displayAreaLabel}</span>
               <span className="text-[11px] font-bold text-amber-300 shrink-0">Change &rsaquo;</span>
             </button>
 
-            <form onSubmit={handleSearchSubmit} className="flex w-full bg-white rounded-md overflow-hidden">
+            <form onSubmit={handleSearchSubmit} className="flex w-full bg-white rounded-lg overflow-hidden shadow-xs">
               <input
                 type="text"
                 value={currentQuery}
                 onChange={handleSearchInput}
-                placeholder="Search snacks, drinks, noodles, stationery..."
+                placeholder="Search chips, coffee, bread, noodles..."
                 className="flex-1 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
               />
               <button
                 type="submit"
-                className="px-3.5 bg-amber-400 text-slate-900 font-semibold text-xs"
+                className="px-3.5 bg-amber-400 text-slate-900 font-bold text-xs cursor-pointer"
               >
                 Search
               </button>
@@ -320,7 +320,7 @@ const Navbar = ({ searchTerm, onSearchChange, onOpenCart }) => {
 
         {/* Sub-Navigation Aisle Bar */}
         <nav className="hidden md:block bg-blue-900 text-blue-50 border-t border-blue-800">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center gap-1 overflow-x-auto text-xs font-medium whitespace-nowrap">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center gap-1 overflow-x-auto no-scrollbar text-xs font-medium whitespace-nowrap">
             <Link
               to="/home"
               className={`px-3 py-1 rounded transition-colors ${

@@ -10,12 +10,12 @@ from django.core.wsgi import get_wsgi_application
 
 app = get_wsgi_application()
 
-# Auto-run migrations and quick-commerce catalog sync on PostgreSQL using transaction-scoped advisory lock
+# Auto-run migrations and quick-commerce catalog + rider fleet sync on PostgreSQL using transaction-scoped advisory lock
 if os.getenv('DATABASE_URL'):
     try:
         from django.core.management import call_command
         from django.db import connection, transaction
-        from products.seed import sync_quick_commerce_catalog
+        from products.seed import sync_quick_commerce_catalog, sync_quick_commerce_delivery_fleet
 
         try:
             with connection.cursor() as cursor:
@@ -43,6 +43,7 @@ if os.getenv('DATABASE_URL'):
                     with connection.cursor() as cursor:
                         cursor.execute('SELECT pg_advisory_xact_lock(88442211)')
                 sync_quick_commerce_catalog(create_missing_products=True)
+                sync_quick_commerce_delivery_fleet()
         finally:
             connection.close()
     except Exception as e:

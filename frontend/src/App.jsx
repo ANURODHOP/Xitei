@@ -8,6 +8,8 @@ import { CartProvider } from './context/CartContext';
 import { WishlistProvider } from './context/WishlistContext';
 import { AddressProvider } from './context/AddressContext';
 
+import ScrollToTop from './components/ScrollToTop';
+import MobileBottomNav from './components/MobileBottomNav';
 import Landing from './components/Landing';
 import RegisterForm from './components/Register';
 import LoginForm from './components/Login';
@@ -30,8 +32,9 @@ const App = () => {
       <AddressProvider>
         <CartProvider>
           <WishlistProvider>
-            <ToastContainer position="top-right" autoClose={3000} hideProgressBar={false} newestOnTop />
+            <ToastContainer position="top-center" autoClose={2500} hideProgressBar newestOnTop />
             <BrowserRouter>
+              <ScrollToTop />
               <Routes>
                 <Route path="/" element={<Landing />} />
                 <Route path="/register" element={<RegisterForm />} />
@@ -116,6 +119,7 @@ const App = () => {
                   }
                 />
               </Routes>
+              <MobileBottomNav />
             </BrowserRouter>
           </WishlistProvider>
         </CartProvider>

@@ -19,6 +19,14 @@ const STOCK_LABEL = {
   out_of_stock: 'Out of Stock',
 };
 
+const VEHICLE_LABEL = {
+  scooter: 'Scooter',
+  bike: 'Motorbike',
+  bicycle: 'Bicycle / E-Bike',
+  ev: 'EV Van',
+  van: 'Delivery Van',
+};
+
 const DRIVER_BADGE = {
   available: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   assigned: 'bg-blue-50 text-blue-700 border-blue-200',
@@ -1127,8 +1135,8 @@ const AdminDashboard = () => {
                                     <p>{d.phone}</p>
                                     <p className="text-slate-400">{d.email}</p>
                                   </td>
-                                  <td className="px-5 py-3 text-xs capitalize">
-                                    <p className="font-semibold text-slate-800">{d.vehicle_type}</p>
+                                  <td className="px-5 py-3 text-xs">
+                                    <p className="font-semibold text-slate-800">{VEHICLE_LABEL[d.vehicle_type] || d.vehicle_type}</p>
                                     <p className="text-slate-400 font-mono">{d.vehicle_number || '—'}</p>
                                   </td>
                                   <td className="px-5 py-3">

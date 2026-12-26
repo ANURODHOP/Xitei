@@ -71,7 +71,7 @@ const PlateViewer3D = () => {
   );
 
   return (
-    <div className="w-full max-w-[460px] min-w-0 aspect-square bg-slate-50 border border-slate-200 rounded-md overflow-hidden relative">
+    <div className="w-full max-w-[460px] min-w-0 aspect-[16/10] lg:aspect-square bg-slate-50 border border-slate-200 rounded-md overflow-hidden relative">
       {!activated ? (
         staticPreview
       ) : (

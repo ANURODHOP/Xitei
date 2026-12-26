@@ -297,6 +297,57 @@ const Products = () => {
               </div>
             )}
 
+            {/* Mobile Quick Aisle & Deal Chips */}
+            <div className="lg:hidden flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar touch-pan-x">
+              <button
+                type="button"
+                onClick={() => updateParam({ category: 'All' })}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border shrink-0 cursor-pointer ${
+                  selectedCategory === 'All'
+                    ? 'bg-blue-700 text-white border-blue-700'
+                    : 'bg-white text-slate-700 border-slate-200'
+                }`}
+              >
+                All Aisles
+              </button>
+              <button
+                type="button"
+                onClick={() => updateParam({ discounted: !discountedOnly })}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border shrink-0 cursor-pointer ${
+                  discountedOnly
+                    ? 'bg-orange-600 text-white border-orange-600'
+                    : 'bg-white text-orange-700 border-orange-200'
+                }`}
+              >
+                Offers
+              </button>
+              <button
+                type="button"
+                onClick={() => updateParam({ in_stock: !inStockOnly })}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border shrink-0 cursor-pointer ${
+                  inStockOnly
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white text-slate-700 border-slate-200'
+                }`}
+              >
+                In Stock
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => updateParam({ category: cat.name })}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border shrink-0 cursor-pointer ${
+                    selectedCategory === cat.name
+                      ? 'bg-blue-700 text-white border-blue-700'
+                      : 'bg-white text-slate-700 border-slate-200'
+                  }`}
+                >
+                  {cat.name}
+                </button>
+              ))}
+            </div>
+
             {/* Active Filter Chips */}
             {hasActiveFilters && (
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -307,6 +358,15 @@ const Products = () => {
                     className="px-2.5 py-1 bg-blue-50 border border-blue-200 text-blue-800 rounded font-semibold cursor-pointer"
                   >
                     Category: {selectedCategory} &times;
+                  </button>
+                )}
+                {discountedOnly && (
+                  <button
+                    type="button"
+                    onClick={() => updateParam({ discounted: false })}
+                    className="px-2.5 py-1 bg-orange-50 border border-orange-200 text-orange-800 rounded font-semibold cursor-pointer"
+                  >
+                    Special Offers &times;
                   </button>
                 )}
                 {(minPrice !== '' || maxPrice !== '') && (
@@ -337,13 +397,13 @@ const Products = () => {
             )}
 
             {loading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <div key={n} className="bg-white border border-slate-200 rounded-md p-4 animate-pulse">
-                    <div className="aspect-[4/3] bg-slate-100 rounded mb-4" />
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                  <div key={n} className="bg-white border border-slate-200 rounded-lg p-3 animate-pulse">
+                    <div className="aspect-square bg-slate-100 rounded mb-3" />
                     <div className="h-3 w-1/3 bg-slate-100 rounded mb-2" />
-                    <div className="h-4 w-4/5 bg-slate-100 rounded mb-4" />
-                    <div className="h-9 bg-slate-100 rounded" />
+                    <div className="h-4 w-4/5 bg-slate-100 rounded mb-3" />
+                    <div className="h-8 bg-slate-100 rounded" />
                   </div>
                 ))}
               </div>
@@ -363,7 +423,7 @@ const Products = () => {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
                   {paginatedProducts.map((product) => (
                     <ProductCard key={product.id} product={product} />
                   ))}
@@ -374,7 +434,10 @@ const Products = () => {
                     <button
                       type="button"
                       disabled={page <= 1}
-                      onClick={() => setPage((p) => p - 1)}
+                      onClick={() => {
+                        setPage((p) => p - 1);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
                       className="px-3.5 py-1.5 text-xs font-bold border border-slate-300 bg-white rounded disabled:opacity-40 cursor-pointer"
                     >
                       Previous
@@ -385,7 +448,10 @@ const Products = () => {
                     <button
                       type="button"
                       disabled={page >= totalPages}
-                      onClick={() => setPage((p) => p + 1)}
+                      onClick={() => {
+                        setPage((p) => p + 1);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
                       className="px-3.5 py-1.5 text-xs font-bold border border-slate-300 bg-white rounded disabled:opacity-40 cursor-pointer"
                     >
                       Next

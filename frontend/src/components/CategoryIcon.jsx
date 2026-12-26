@@ -3,6 +3,22 @@ import React from 'react';
 const CategoryIcon = ({ name = '', className = 'h-6 w-6' }) => {
   const lower = name.toLowerCase();
 
+  if (lower.includes('dairy') || lower.includes('milk') || lower.includes('bakery') || lower.includes('bread')) {
+    return (
+      <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M8 3h8l1 4v13a1 1 0 01-1 1H8a1 1 0 01-1-1V7l1-4zm-1 4h10M9 12h6" />
+      </svg>
+    );
+  }
+
+  if (lower.includes('personal') || lower.includes('care') || lower.includes('hygiene') || lower.includes('soap')) {
+    return (
+      <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 3s6 6.2 6 11a6 6 0 11-12 0c0-4.8 6-11 6-11zm-2 12a2 2 0 002 2" />
+      </svg>
+    );
+  }
+
   if (lower.includes('chocolate') || lower.includes('sweet') || lower.includes('candy')) {
     return (
       <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>

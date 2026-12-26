@@ -358,12 +358,12 @@ const ProductDetail = () => {
 
               {qtyError && <p className="mt-2 text-xs font-semibold text-red-600">{qtyError}</p>}
 
-              <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="mt-5 grid grid-cols-2 gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   disabled={outOfStock || submitting || (isAuthenticated && maxSelectable <= 0)}
                   onClick={() => handleAddToCart(false)}
-                  className="h-11 px-6 rounded text-sm font-bold bg-amber-400 hover:bg-amber-500 text-slate-900 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs"
+                  className="h-11 px-4 sm:px-6 rounded-lg text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs"
                 >
                   {outOfStock ? 'Out of Stock' : submitting ? 'Adding...' : 'Add to Cart'}
                 </button>
@@ -371,7 +371,7 @@ const ProductDetail = () => {
                   type="button"
                   disabled={outOfStock || submitting || (isAuthenticated && maxSelectable <= 0)}
                   onClick={() => handleAddToCart(true)}
-                  className="h-11 px-6 rounded text-sm font-bold bg-orange-500 hover:bg-orange-600 text-white disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs"
+                  className="h-11 px-4 sm:px-6 rounded-lg text-sm font-bold bg-orange-500 hover:bg-orange-600 text-white disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs"
                 >
                   Buy Now
                 </button>
@@ -416,7 +416,7 @@ const ProductDetail = () => {
                 View Catalog &rarr;
               </Link>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
               {related.map((item) => (
                 <ProductCard key={item.id} product={item} />
               ))}

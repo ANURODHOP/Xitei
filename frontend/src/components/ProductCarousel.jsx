@@ -6,6 +6,7 @@ import ProductCard from './ProductCard';
  * Mobile-safe horizontal product carousel:
  * Uses pure native horizontal touch scrolling (`overflow-x-auto touch-pan-x overscroll-x-contain`)
  * with zero touch-event interceptors so vertical page scroll and mobile swipe both remain fluid.
+ * Shows 2 cards + a peek of the 3rd on mobile for clear swipe affordance.
  */
 const ProductCarousel = ({
   title,
@@ -29,14 +30,14 @@ const ProductCarousel = ({
   };
 
   return (
-    <section className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-2.5">
-      <div className="bg-white border border-slate-200 rounded-md p-4 sm:p-5 shadow-xs">
-        <div className="flex items-center justify-between gap-3 pb-3.5 mb-4 border-b border-slate-200">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className={`w-1.5 h-6 rounded-full shrink-0 ${accentClass}`} />
+    <section className="max-w-7xl mx-auto w-full px-3 sm:px-6 py-2">
+      <div className="bg-white border border-slate-200/90 rounded-lg p-3.5 sm:p-5 shadow-xs">
+        <div className="flex items-center justify-between gap-3 pb-3 mb-3.5 border-b border-slate-100">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className={`w-1 h-5 sm:h-6 rounded-full shrink-0 ${accentClass}`} />
             <div className="min-w-0">
-              <h2 className="text-base sm:text-xl font-extrabold text-slate-900 truncate">{title}</h2>
-              {subtitle && <p className="text-xs text-slate-500 truncate">{subtitle}</p>}
+              <h2 className="text-[15px] sm:text-xl font-extrabold text-slate-900 truncate">{title}</h2>
+              {subtitle && <p className="text-[11px] sm:text-xs text-slate-500 truncate">{subtitle}</p>}
             </div>
           </div>
 
@@ -46,7 +47,7 @@ const ProductCarousel = ({
                 type="button"
                 onClick={() => scrollByCards(-1)}
                 aria-label={`Scroll ${title} left`}
-                className="p-1.5 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
+                className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
               >
                 <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
@@ -56,7 +57,7 @@ const ProductCarousel = ({
                 type="button"
                 onClick={() => scrollByCards(1)}
                 aria-label={`Scroll ${title} right`}
-                className="p-1.5 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
+                className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
               >
                 <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
@@ -65,9 +66,9 @@ const ProductCarousel = ({
             </div>
             <Link
               to={viewAllTo}
-              className="text-xs font-bold text-blue-700 hover:text-blue-900 px-2.5 py-1.5 rounded bg-blue-50 hover:bg-blue-100 transition-colors"
+              className="text-[11px] sm:text-xs font-bold text-blue-700 hover:text-blue-900 px-2.5 py-1.5 rounded-md bg-blue-50 hover:bg-blue-100 transition-colors"
             >
-              View All &rarr;
+              See All &rarr;
             </Link>
           </div>
         </div>
@@ -75,13 +76,13 @@ const ProductCarousel = ({
         <div
           ref={trackRef}
           data-testid={testId}
-          className="flex gap-3.5 overflow-x-auto pb-2 snap-x snap-proximity touch-pan-x overscroll-x-contain"
+          className="flex gap-2.5 sm:gap-3.5 overflow-x-auto pb-1.5 snap-x snap-proximity touch-pan-x overscroll-x-contain no-scrollbar"
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
           {products.map((product) => (
             <div
               key={product.id}
-              className="w-[74vw] max-w-[260px] sm:w-[238px] md:w-[248px] shrink-0 snap-start"
+              className="w-[44vw] min-w-[162px] max-w-[238px] sm:w-[222px] md:w-[236px] shrink-0 snap-start"
             >
               <ProductCard product={product} />
             </div>

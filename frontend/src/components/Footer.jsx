@@ -10,7 +10,7 @@ const Footer = () => {
   };
 
   return (
-    <footer className="mt-auto bg-slate-900 text-slate-300">
+    <footer className="mt-auto bg-slate-900 text-slate-300 pb-20 md:pb-0">
       <button
         type="button"
         onClick={scrollToTop}
